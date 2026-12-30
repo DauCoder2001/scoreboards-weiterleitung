@@ -1,20 +1,82 @@
 <!DOCTYPE html>
+<!--
+  CueDesk — Scoreboards, Startseite fuer den Betrieb ohne Anbindung
+  Copyright (c) 2026 Matthias Haas
+  SPDX-License-Identifier: MIT
+  Lizenz: MIT — siehe LICENSE im selben Ordner (https://opensource.org/licenses/MIT)
+-->
 <html lang="de">
 <head>
+<link rel="apple-touch-icon" href="icon-180.png">
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="theme-color" content="#0d88d0">
+  <link rel="manifest" href="manifest.json">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no, maximum-scale=1">
   <title>Billard-Scoreboards</title>
-  <!-- scoreboards.cuedesk.de ist nur ein Wegweiser: Die Offline-Boards liegen
-       unter daucoder2001.github.io/scoreboards (dort auch der Speicher der
-       Tablets). Pfad, Abfrage und Anker gehen mit, z. B. /index141.html.
-       Bewusst keine dauerhafte 301-Umleitung, die Browser fest speichern. -->
-  <meta http-equiv="refresh" content="0; url=https://daucoder2001.github.io/scoreboards/">
-  <script>
-    location.replace('https://daucoder2001.github.io/scoreboards' + location.pathname + location.search + location.hash);
-  </script>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%231a1a1a'/%3E%3Ccircle cx='24' cy='22' r='8' fill='%23ffffff' opacity='0.18'/%3E%3Ccircle cx='32' cy='32' r='15' fill='%23fdfdf2'/%3E%3Ctext x='32' y='39' font-family='Arial, Helvetica, sans-serif' font-size='22' font-weight='bold' fill='%23111' text-anchor='middle'%3E8%3C/text%3E%3C/svg%3E">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: Arial, sans-serif; color: #fff;
+      margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 4vmin;
+      touch-action: manipulation;
+      /* "Ocean Blue" Billardtuch (Z9 Billiard Cloth): Farbe + diagonale Koeperbindung
+         (zwei Verlaeufe) + Stoff-Koernung (SVG-Rauschen inline) + Vignette */
+      background-color: #0d88d0;
+      background-image:
+        radial-gradient(135% 120% at 50% 28%, rgba(255,255,255,.05), rgba(0,0,0,0) 58%, rgba(0,0,0,.18)),
+        repeating-linear-gradient(45deg,  rgba(255,255,255,.045) 0 1px, rgba(255,255,255,0) 1px 4px),
+        repeating-linear-gradient(135deg, rgba(0,0,0,.05) 0 1px, rgba(0,0,0,0) 1px 4px),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='cloth'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23cloth)' opacity='0.30'/%3E%3C/svg%3E");
+      background-size: cover, 4px 4px, 4px 4px, 220px 220px;
+      background-repeat: no-repeat, repeat, repeat, repeat;
+      background-blend-mode: normal, normal, normal, soft-light;
+      background-attachment: fixed;
+    }
+    h1 { font-size: 6vmin; margin: 0 0 1vmin; text-align: center; text-shadow: 0 0.3vmin 0.8vmin rgba(0,0,0,.40); }
+    .sub { color: #eaf3fb; font-size: 3vmin; margin-bottom: 6vmin; text-align: center; text-shadow: 0 0.2vmin 0.6vmin rgba(0,0,0,.35); }
+    .boards { display: flex; gap: 4vmin; flex-wrap: wrap; justify-content: center; }
+    .board-btn[hidden], .app-btn[hidden] { display: none; }
+    .app-btn {
+      margin-top: 6vmin; font: bold 3vmin Arial, sans-serif; color: #fff; padding: 2vmin 4vmin;
+      background: rgba(0,0,0,.18); border: 0.3vmin solid rgba(255,255,255,.7); border-radius: 1.5vmin; cursor: pointer;
+    }
+    .board-btn {
+      font-size: 4.5vmin; font-weight: bold; padding: 4vmin 6vmin; border-radius: 2vmin;
+      border: none; cursor: pointer; color: #fff; line-height: 1.2;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 1.2vmin;
+    }
+    /* Tuch-Sponsor (unten rechts) – transparentes Logo direkt auf dem Tuch */
+    .z9-badge { position: fixed; right: 3vmin; bottom: calc(3vmin + env(safe-area-inset-bottom)); display: flex; align-items: center; }
+    .z9-badge svg { width: 4.25vmin; height: 4.25vmin; display: block; filter: drop-shadow(0 0.2vmin 0.45vmin rgba(0,0,0,.45)); }
+  </style>
+  <script type="module" crossorigin>(function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const o of document.querySelectorAll('link[rel="modulepreload"]'))s(o);new MutationObserver(o=>{for(const n of o)if(n.type==="childList")for(const i of n.addedNodes)i.tagName==="LINK"&&i.rel==="modulepreload"&&s(i)}).observe(document,{childList:!0,subtree:!0});function r(o){const n={};return o.integrity&&(n.integrity=o.integrity),o.referrerPolicy&&(n.referrerPolicy=o.referrerPolicy),o.crossOrigin==="use-credentials"?n.credentials="include":o.crossOrigin==="anonymous"?n.credentials="omit":n.credentials="same-origin",n}function s(o){if(o.ep)return;o.ep=!0;const n=r(o);fetch(o.href,n)}})();const f="cuedesk-training-einblenden";function p(){try{return localStorage.getItem(f)==="1"}catch{return!1}}function y(t){if(!t)return[];try{const e=JSON.parse(t);return Array.isArray(e)?e.filter(r=>r&&typeof r=="object"&&typeof r.player1=="string"):[]}catch{return[]}}const g="scoreboards.cuedesk.de",b="daucoder2001.github.io",m=`https://${b}/scoreboards/`,u="cuedesk-umzug-erledigt",c="cuedesk-umzug-lauf",l="boardId",d="#uebergabe=",E=/^cuedesk-scoreboard-tisch-[1-9]\d*$/,I=/^cuedesk-scoreboard-protokoll-tisch-[1-9]\d*$/,S=["index.html","index_pool.html","index141.html","14.1_Log.html","index_training.html"];function L(t,e){if(!e||!t.startsWith(d))return null;try{const r=JSON.parse(decodeURIComponent(t.slice(d.length)));return r?.lauf!==e||!r.werte||typeof r.werte!="object"?null:r.werte}catch{return null}}const A=t=>{try{const e=JSON.parse(t);return e&&typeof e=="object"&&!Array.isArray(e)?e:null}catch{return null}};function R(t,e){const r=n=>typeof e[n]=="string"?e[n]:null,s=r(l);s&&t.getItem(l)===null&&t.setItem(l,s);const o=t.getItem(l);for(const n of Object.keys(e)){const i=r(n);if(!(i===null||t.getItem(n)!==null)){if(n===f&&(i==="1"||i==="0"))t.setItem(n,i);else if(I.test(n)&&y(i).length)t.setItem(n,i);else if(E.test(n)){const a=A(i);if(!a)continue;s&&a.owner===s&&(a.owner=o),t.setItem(n,JSON.stringify(a))}}}}function O(t,e,r){const s=t.slice(t.lastIndexOf("/")+1),o=new URLSearchParams({lauf:r,seite:S.includes(s)?s:"index.html"}),n=new URLSearchParams(e).get("table");return n&&/^[1-9]\d*$/.test(n)&&o.set("table",n),`${m}uebergabe.html?${o}`}function h(){return navigator.standalone===!0||window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches}async function v(){try{return(await fetch(`${m}uebergabe.html`,{cache:"no-store",signal:AbortSignal.timeout(3e3)})).ok}catch{return!1}}async function N(){if(window.location.hostname===g){try{if(window.location.hash.startsWith(d)){const e=L(window.location.hash,sessionStorage.getItem(c));window.history.replaceState(null,"",window.location.pathname+window.location.search),e&&localStorage.getItem(u)===null&&R(localStorage,e),e&&localStorage.setItem(u,new Date().toISOString()),sessionStorage.removeItem(c);return}if(localStorage.getItem(u)!==null||h()||!await v())return;const t=Array.from(crypto.getRandomValues(new Uint8Array(16)),e=>e.toString(16).padStart(2,"0")).join("");sessionStorage.setItem(c,t)}catch{return}window.location.replace(O(window.location.pathname,window.location.search,sessionStorage.getItem(c)??"")),await new Promise(()=>{})}}const w=()=>window.location.hostname===g;function P(){!w()||!("serviceWorker"in navigator)||navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(t=>console.warn("Boards nicht abgelegt:",t))}function k(t){if(!w()||h())return;let e=null;window.addEventListener("beforeinstallprompt",r=>{r.preventDefault(),e=r,t.hidden=!1}),window.addEventListener("appinstalled",()=>{t.hidden=!0}),t.addEventListener("click",()=>{t.hidden=!0,e?.prompt().catch(()=>{}),e=null})}{k(document.getElementById("installieren"));const t=document.getElementById("training"),e=()=>{t.hidden=!p()};e(),window.addEventListener("pageshow",e),await N(),e(),P()}</script>
 </head>
-<body style="font-family: Arial, sans-serif; text-align: center; margin-top: 20vh;">
-  <p>Weiter zu den Scoreboards …</p>
-  <p><a href="https://daucoder2001.github.io/scoreboards/">daucoder2001.github.io/scoreboards</a></p>
+<body>
+
+  <h1>🎱 Tablet-Startseite</h1>
+  <div class="sub">Scoreboard öffnen</div>
+
+  <div class="boards">
+    <a class="board-btn" style="background:#e67e22" href="index_pool.html">🎱 8/9/10-Ball</a>
+    <a class="board-btn" style="background:#27ae60" href="index141.html">🎯 14.1 endlos</a>
+    <a class="board-btn" id="training" style="background:#534ab7" href="index_training.html">🏋️ Training</a>
+  </div>
+  <button class="app-btn" id="installieren" type="button" hidden>Als App installieren</button>
+
+  <!-- Tuch-Sponsor: Z9 Billiard Cloth (Tuch "Ocean Blue") -->
+  <div class="z9-badge" title="Tuch-Sponsor: Z9 Billiard Cloth - Ocean Blue">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" aria-hidden="true">
+      <path d="M 86.8 313.1 A 160 160 0 1 1 313.1 313.1" fill="none" stroke="#1E7B38" stroke-width="8" stroke-linecap="round" />
+      <text x="200" y="245" font-family="Georgia, 'Times New Roman', serif" font-size="190" font-weight="bold" font-style="italic" text-anchor="middle" fill="#000000">Z9</text>
+      <text x="315" y="355" font-family="Arial, sans-serif" font-size="22" text-anchor="middle" fill="#000000">&#174;</text>
+    </svg>
+  </div>
+
+
 </body>
 </html>

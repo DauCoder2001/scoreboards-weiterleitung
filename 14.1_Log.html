@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta charset="UTF-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0d88d0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no, maximum-scale=1">
+<title>14.1 Protokoll</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; background: #eef0f3; color: #222; }
+
+  #toolbar {
+    background: #1f3b73; color: #fff; display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px; position: sticky; top: 0; z-index: 5;
+  }
+  #toolbar .title { font-size: 18px; font-weight: bold; }
+  #toolbar .actions { display: flex; gap: 8px; align-items: center; }
+  #toolbar a { color: #fff; font-size: 13px; text-decoration: none; opacity: .92; }
+  #toolbar button {
+    background: rgba(255,255,255,.16); color: #fff; border: none; border-radius: 7px;
+    padding: 7px 14px; font-size: 14px; cursor: pointer;
+  }
+
+  #sheet {
+    background: #fff; max-width: 800px; margin: 16px auto; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 6px 24px rgba(0,0,0,.15);
+  }
+
+  #summary {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 18px; border-bottom: 1px solid #e6e6e6;
+  }
+  .ls-p { flex: 1; text-align: center; }
+  .ls-name { font-size: 16px; font-weight: bold; }
+  .ls-score { font-size: 34px; font-weight: bold; line-height: 1; }
+  .ls-stats { font-size: 13px; color: #555; margin-top: 3px; }
+  .ls-attable { font-size: 12px; color: #1a7a1a; font-weight: bold; margin-top: 3px; }
+  .ls-target { text-align: center; color: #444; padding: 0 6px; }
+  .ls-target .ls-tv { font-size: 22px; font-weight: bold; }
+
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; text-align: center; }
+  th, td { padding: 6px 2px; }
+  thead th { border-bottom: 1px solid #ddd; }
+  .pz-sub th { font-size: 12px; color: #555; border-bottom: 1px solid #ccc; }
+  .pz-h1 { background: #fbeaea; color: #cc0000; }
+  .pz-h2 { background: #eaeefb; color: #1133cc; }
+  tbody tr:nth-child(even) { background: #fafafa; }
+  .pz-bl { border-left: 2px solid #ccc; }
+  .pz-no { color: #888; }
+  .pz-tot { font-weight: bold; }
+  .pz-f { color: #cc0000; font-weight: bold; }
+  .pz-f3 { color: #a30000; font-weight: bold; }
+  .pz-s { color: #1a7a1a; font-weight: bold; }
+  .pz-v { color: #1133cc; font-weight: bold; }
+  .pz-3frow { background: #fff0f0; }
+  .pz-hs { background: #fff6cc; font-weight: bold; border-radius: 4px; }
+  .pz-live td { background: #eef6ff; font-style: italic; }
+  .pz-live .pz-no { color: #1f3b73; font-style: normal; font-weight: bold; }
+  .pz-livecell { background: #eef6ff; font-style: italic; }
+  .pz-liveno { color: #1f3b73; font-weight: bold; }
+  .pz-liveno, .pz-live .pz-liveno { font-style: normal; }   /* Live-Pfeil ▶ aufrecht, nicht kursiv */
+  .pz-div td { background: #e9eef6; color: #1f3b73; font-size: 13px; font-weight: bold;
+    border-top: 1px solid #cfd6e2; border-bottom: 1px solid #cfd6e2; }
+  .pz-rack td { border-top: 1px solid #cfd6e2; }
+  td.pz-rackmark { background: #e9eef6; color: #1f3b73; font-weight: bold; font-size: 13px; border-radius: 4px; }
+  .pz-empty { color: #888; padding: 18px; }
+
+  #tablewrap { padding: 4px 14px 6px; }
+  #legend { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 10px 18px 16px;
+    border-top: 1px solid #eee; font-size: 12px; color: #666; }
+  #legend .pz-f { color: #cc0000; }
+  #legend .pz-f3 { color: #a30000; }
+  #legend .pz-hs { background: #fff6cc; padding: 1px 6px; border-radius: 4px; }
+  #legend #log-time { margin-left: auto; font-weight: bold; color: #1f3b73; }
+
+  #note { text-align: center; font-size: 12px; color: #888; padding: 0 0 18px; }
+
+  @media print {
+    @page { size: A4 portrait; margin: 12mm; }
+    body { background: #fff; }
+    #toolbar { display: none; }
+    #sheet { box-shadow: none; margin: 0; max-width: 100%; border-radius: 0; }
+    #note { display: none; }
+  }
+</style>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMzAiIGZpbGw9IiMxYTFhMWEiLz4KICA8Y2lyY2xlIGN4PSIyNCIgY3k9IjIyIiByPSI4IiBmaWxsPSIjZmZmZmZmIiBvcGFjaXR5PSIwLjE4Ii8+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMTUiIGZpbGw9IiNmZGZkZjIiLz4KICA8dGV4dCB4PSIzMiIgeT0iMzkiIGZvbnQtZmFtaWx5PSJBcmlhbCwgSGVsdmV0aWNhLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjIyIiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iIzExMSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+ODwvdGV4dD4KPC9zdmc+Cg==">
+  <script type="module" crossorigin>(function(){const e=document.createElement("link").relList;if(e&&e.supports&&e.supports("modulepreload"))return;for(const r of document.querySelectorAll('link[rel="modulepreload"]'))o(r);new MutationObserver(r=>{for(const l of r)if(l.type==="childList")for(const i of l.addedNodes)i.tagName==="LINK"&&i.rel==="modulepreload"&&o(i)}).observe(document,{childList:!0,subtree:!0});function n(r){const l={};return r.integrity&&(l.integrity=r.integrity),r.referrerPolicy&&(l.referrerPolicy=r.referrerPolicy),r.crossOrigin==="use-credentials"?l.credentials="include":r.crossOrigin==="anonymous"?l.credentials="omit":l.credentials="same-origin",l}function o(r){if(r.ep)return;r.ep=!0;const l=n(r);fetch(r.href,l)}})();function H(){const t=document.getElementById("app");if(!t)return;const e="";t.style.height=e,t.style.minHeight=e}window.addEventListener("resize",H);const V="cuedesk-training-einblenden";function F(t){if(!t)return[];try{const e=JSON.parse(t);return Array.isArray(e)?e.filter(n=>n&&typeof n=="object"&&typeof n.player1=="string"):[]}catch{return[]}}const N="scoreboards.cuedesk.de",K="daucoder2001.github.io",O=`https://${K}/scoreboards/`,L="cuedesk-umzug-erledigt",I="cuedesk-umzug-lauf",z="boardId",T="#uebergabe=",G=/^cuedesk-scoreboard-tisch-[1-9]\d*$/,W=/^cuedesk-scoreboard-protokoll-tisch-[1-9]\d*$/,J=["index.html","index_pool.html","index141.html","14.1_Log.html","index_training.html"];function Z(t,e){if(!e||!t.startsWith(T))return null;try{const n=JSON.parse(decodeURIComponent(t.slice(T.length)));return n?.lauf!==e||!n.werte||typeof n.werte!="object"?null:n.werte}catch{return null}}const Q=t=>{try{const e=JSON.parse(t);return e&&typeof e=="object"&&!Array.isArray(e)?e:null}catch{return null}};function X(t,e){const n=l=>typeof e[l]=="string"?e[l]:null,o=n(z);o&&t.getItem(z)===null&&t.setItem(z,o);const r=t.getItem(z);for(const l of Object.keys(e)){const i=n(l);if(!(i===null||t.getItem(l)!==null)){if(l===V&&(i==="1"||i==="0"))t.setItem(l,i);else if(W.test(l)&&F(i).length)t.setItem(l,i);else if(G.test(l)){const c=Q(i);if(!c)continue;o&&c.owner===o&&(c.owner=r),t.setItem(l,JSON.stringify(c))}}}}function Y(t,e,n){const o=t.slice(t.lastIndexOf("/")+1),r=new URLSearchParams({lauf:n,seite:J.includes(o)?o:"index.html"}),l=new URLSearchParams(e).get("table");return l&&/^[1-9]\d*$/.test(l)&&r.set("table",l),`${O}uebergabe.html?${r}`}function tt(){return navigator.standalone===!0||window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches}async function et(){try{return(await fetch(`${O}uebergabe.html`,{cache:"no-store",signal:AbortSignal.timeout(3e3)})).ok}catch{return!1}}async function nt(){if(window.location.hostname===N){try{if(window.location.hash.startsWith(T)){const e=Z(window.location.hash,sessionStorage.getItem(I));window.history.replaceState(null,"",window.location.pathname+window.location.search),e&&localStorage.getItem(L)===null&&X(localStorage,e),e&&localStorage.setItem(L,new Date().toISOString()),sessionStorage.removeItem(I);return}if(localStorage.getItem(L)!==null||tt()||!await et())return;const t=Array.from(crypto.getRandomValues(new Uint8Array(16)),e=>e.toString(16).padStart(2,"0")).join("");sessionStorage.setItem(I,t)}catch{return}window.location.replace(Y(window.location.pathname,window.location.search,sessionStorage.getItem(I)??"")),await new Promise(()=>{})}}const ot=()=>window.location.hostname===N;function rt(){!ot()||!("serviceWorker"in navigator)||navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(t=>console.warn("Boards nicht abgelegt:",t))}let k="offline",R="1";async function lt(){await nt(),rt();const t=new URLSearchParams(window.location.search),e=t.get("table"),n=e&&/^[1-9]\d*$/.test(e)?e:null;return t.get("partie"),k="offline",R=n??"1",{betriebsart:k,tisch:R}}function at(){return k==="angebunden"}function st(){return k==="offline"?{zumBoard:!0,ausgeben:!0}:k==="zuschauer"?{zumBoard:!1,ausgeben:!1}:k==="archiv"?{zumBoard:!1,ausgeben:!0}:{zumBoard:it!==null,ausgeben:!0}}let it=null;const ct={};function ut(t,e){return{pfad:e}}async function dt(){}const B=new Map,ft=new Map;function mt(t,e){ft.set(t,e);const n=e==null?null:structuredClone(e);(B.get(t)??new Set).forEach(o=>o({val:()=>n}))}function pt(t){const e=/^tables\/(\d+)$/.exec(t);return e?e[1]:null}const ht=t=>`cuedesk-scoreboard-tisch-${t}`;function gt(t,e){const n=B.get(t.pfad)??new Set;if(n.add(e),B.set(t.pfad,n),t.pfad==="tournament/active"||t.pfad==="tournament/active/status"||t.pfad==="tournament/tvView"||t.pfad==="tournament/spieltag"||t.pfad==="tournament/teamstand"||t.pfad==="tournament/endplaetze"||t.pfad==="tournament/turnierbaum"||t.pfad==="tournament_archive")return queueMicrotask(()=>e({val:()=>null})),()=>n.delete(e);if(t.pfad.startsWith("tournament/")||t.pfad==="system/tvSettings")return queueMicrotask(()=>e({val:()=>null})),()=>n.delete(e);if(t.pfad==="tables")return queueMicrotask(()=>e({val:()=>null})),()=>n.delete(e);const o=pt(t.pfad);if(!o)return()=>n.delete(e);if(!at()&&k!=="zuschauer"){let r=null;try{const l=localStorage.getItem(ht(o));r=l?JSON.parse(l):null}catch{r=null}return queueMicrotask(()=>mt(t.pfad,r)),()=>n.delete(e)}return yt(),()=>n.delete(e)}async function yt(t){}function bt(){if(!("wakeLock"in navigator)){console.info('[wake-lock] Screen Wake Lock nicht unterstuetzt – ggf. Auto-Sperre am Geraet manuell auf "Nie" stellen.');return}let t=null;const e=async()=>{if(!(t||document.visibilityState!=="visible"))try{t=await navigator.wakeLock.request("screen"),t.addEventListener("release",()=>{t=null})}catch{t=null}};e(),document.addEventListener("visibilitychange",()=>{document.visibilityState==="visible"&&e()}),["pointerdown","keydown","touchstart"].forEach(n=>document.addEventListener(n,e,{passive:!0})),setInterval(e,3e4)}const kt=/(^|[\s,>])(#log-|\.pz-|\.ls-|#ptable|#summary|#legend)/;function St(){const t=[];for(const e of Array.from(document.styleSheets)){let n;try{n=e.cssRules}catch{continue}if(n)for(const o of Array.from(n))o.selectorText&&kt.test(o.selectorText)&&t.push(o.cssText)}return t.join(`
+`)}const vt=`
+  body { font-family: Arial, sans-serif; background: #fff; color: #222; margin: 16px; }
+  h1 { font-size: 18px; margin: 0 0 2px; }
+  .kopf-datum { font-size: 12px; color: #666; margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; table-layout: fixed;
+          font-size: 14px; text-align: center; }
+  th, td { padding: 5px 2px; border-bottom: 1px solid #eee; }
+  thead th { background: #f4f4f4; }
+  .fuss { margin-top: 14px; font-size: 11px; color: #888; }
+  @page { size: A4 portrait; margin: 12mm; }
+`;function P(t){const e=document.getElementById(t);return e?e.innerHTML:""}function _(t){const e=document.getElementById(t);if(!e)return"";const n=[];e.querySelectorAll(".ls-p").forEach(r=>{const l=i=>{const c=r.querySelector(i);return c?c.textContent.trim():""};n.push([l(".ls-name"),l(".ls-score"),l(".ls-stats")].filter(Boolean).join("  "))});const o=e.querySelector(".ls-target");if(o){const r=Array.from(o.children).map(l=>l.textContent.trim()).filter(Boolean).join(" · ");r&&n.push(r)}return n.length?n.filter(Boolean).join(`
+`):e.textContent.replace(/\s+/g," ").trim()}function wt(t){const e=document.getElementById(t);if(!e)return"";const n=Array.from(e.querySelectorAll(".ls-name")).map(o=>o.textContent.trim()).filter(Boolean);return n.length===2?n[0]+" vs. "+n[1]:""}function It(t,e){const n=[],o=_(e);o&&n.push(o,"");const r=document.getElementById(t);if(r){const l=r.querySelector("thead tr:last-child"),c=(l?[l]:[]).concat(Array.from(r.querySelectorAll("tbody tr"))).map(m=>Array.from(m.cells).map(p=>p.textContent.trim())),f=[];c.forEach(m=>m.forEach((p,h)=>{f[h]=Math.max(f[h]||0,p.length)})),c.forEach(m=>n.push(m.map((p,h)=>p.padEnd(f[h])).join("  ").trimEnd()))}return n.join(`
+`)}function zt(t){return String(t).replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/Ä/g,"Ae").replace(/Ö/g,"Oe").replace(/Ü/g,"Ue").replace(/ß/g,"ss").replace(/[^A-Za-z0-9._-]+/g,"-").replace(/-+/g,"-").replace(/_+/g,"_").replace(/^[-_]+|[-_]+$/g,"")}function At(t){try{Et(t)}catch(e){console.error("Teilen-Knopf nicht verfuegbar:",e)}}function Et(t){const e=t||{},n=document.getElementById(e.btnId||"log-share");if(!n)return;const o=r=>typeof r=="function"?r():r;n.addEventListener("click",()=>{const r=o(e.titel)||"Protokoll",l=wt(e.summaryId||"log-summary"),i=l?r+" - "+l:r,c=new Date,f=c.toISOString().slice(0,10),m=zt(o(e.dateiBasis)||r)+"_"+f+".html",p=(St()||"")+vt,h='<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+i+"</title><style>"+p+"</style></head><body><h1>"+i+'</h1><p class="kopf-datum">'+c.toLocaleString("de-DE")+'</p><div id="'+(e.summaryId||"log-summary")+'">'+P(e.summaryId||"log-summary")+"</div>"+(document.getElementById(e.tableId||"log-table")?document.getElementById(e.tableId||"log-table").outerHTML:"")+'<div id="'+(e.legendId||"log-legend")+'">'+P(e.legendId||"log-legend")+'</div><p class="fuss">Erstellt mit dem Billard-Turnier-Scoreboard.</p></body></html>';let g=null;try{g=new File([h],m,{type:"text/html"})}catch{}if(g&&navigator.canShare&&navigator.canShare({files:[g]})){const u=navigator.share({files:[g],title:i});u&&typeof u.catch=="function"&&u.catch(()=>{});return}const a='Vollstaendiges Protokoll bitte ueber "Drucken" als PDF sichern - es ist fuer den Mailtext zu lang.',s=l?l+`
+
+`:"";let d=s+It(e.tableId||"log-table",e.summaryId||"log-summary");encodeURIComponent(d).length>1500&&(d=s+_(e.summaryId||"log-summary")+`
+
+`+a),window.location.href="mailto:?subject="+encodeURIComponent(i)+"&body="+encodeURIComponent(d)})}function xt(t){return`● am Tisch: ${t+1}. Aufn.`}dt().catch(t=>console.error("Anmeldung fehlgeschlagen:",t));bt();const{tisch:v}=await lt();document.getElementById("tbtitle").textContent="📋 14.1 Protokoll — Tisch "+v;document.getElementById("boardlink").href="index141.html?table="+encodeURIComponent(v);const j=st();j.zumBoard||(document.getElementById("boardlink").style.display="none");j.ausgeben||(document.getElementById("druck").style.display="none",document.getElementById("log-share").style.display="none");const Lt=()=>Array.from(document.querySelectorAll("#summary .ls-name")).map(t=>t.textContent.trim()).join("-vs-");try{At({btnId:"log-share",summaryId:"summary",tableId:"ptable",legendId:"legend",titel:()=>"14.1 Protokoll - Tisch "+v,dateiBasis:()=>"14.1-Protokoll_Tisch"+v+"_"+Lt()})}catch(t){console.error("Teilen-Knopf nicht verfuegbar:",t)}function w(t){return String(t??"").replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e])}function C(t,e,n,o,r,l){const i=(e/(o||1)).toLocaleString("de-DE",{minimumFractionDigits:2,maximumFractionDigits:2});return'<div class="ls-p"><div class="ls-name" style="color:'+r+'">'+w(t)+'</div><div class="ls-score" style="color:'+r+'">'+e+'</div><div class="ls-stats">HS '+n+" · Aufn. "+o+" · Ø "+i+'</div><div class="ls-attable">'+(l?w(xt(o)):"&nbsp;")+"</div></div>"}let q=null;function D(){const t=document.getElementById("log-time");if(!t)return;const e=q;if(!e||!e.startedAt){t.textContent="Spielzeit —";return}const n=Math.max(0,Math.floor(((e.endedAt||Date.now())-e.startedAt)/6e4));t.textContent="Spielzeit "+Math.floor(n/60)+":"+String(n%60).padStart(2,"0")+" h"}setInterval(D,3e4);function M(t,e,n){return!t||t.length<2?n:t.map((o,r)=>o+((e||[]).includes(r)?"*":"")).join("/")}function Tt(t){q=t,D();const e=document.getElementById("summary"),n=document.getElementById("ptable");if(!t||t.gameType!=="14.1"){e.innerHTML='<div class="ls-p" style="color:#888;">An Tisch '+w(v)+" läuft gerade kein 14.1-Spiel.</div>",n.innerHTML="";return}const o=a=>typeof a=="number"?a:0;e.innerHTML=C(t.player1||"Spieler 1",o(t.s1),o(t.high1),o(t.inn1),"#cc0000",!t.locked&&t.turn===1)+'<div class="ls-target"><div style="font-size:16.5px;font-weight:bold;">Ziel: '+o(t.target)+" Pkt.</div>"+(o(t.targetInn)>0?'<div style="font-size:16.5px;font-weight:bold;">'+o(t.targetInn)+" Aufn.</div>":"")+"</div>"+C(t.player2||"Spieler 2",o(t.s2),o(t.high2),o(t.inn2),"#1133cc",!t.locked&&t.turn===2);const r=Array.isArray(t.log)?t.log:[],l=o(t.high1),i=o(t.high2),c=[],f=a=>c[a]||(c[a]={n:a,p1:null,p2:null,live1:null,live2:null});let m=0,p=0;if(r.forEach(a=>{a.t!=="rack"&&(a.p===1?f(++m).p1=a:f(++p).p2=a)}),!t.locked){const a=t.turn,s=o(a===1?t.run1:t.run2),d=Array.isArray(t.rackPts)?t.rackPts:[],u={segs:d.concat(s-d.reduce((b,S)=>b+S,0)),voll:Array.isArray(t.rackVoll)?t.rackVoll:[],total:o(a===1?t.s1:t.s2)},y=(a===1?m:p)+1;a===1?f(y).live1=u:f(y).live2=u}const h=(a,s,d,u)=>{const y=d?"pz-bl":"";if(a){const b=a.kind==="foul"||a.kind==="foul3"||a.kind==="break",S=a.kind==="foul3"?"pz-f3":a.kind==="foul"||a.kind==="break"?"pz-f":"",A=b?S:"",U=a.pkt===u&&a.pkt>0?" pz-hs":"",$=M(a.segs,a.voll,a.pkt);let E=a.mark||"",x=S;return a.kind==="safety"?(E="S",x="pz-s"):a.kind==="run"&&(E="V",x="pz-v"),'<td class="'+(y+" "+x).trim()+'">'+E+'</td><td class="'+(A+U).trim()+'">'+$+'</td><td class="pz-tot">'+a.total+"</td>"}if(s){const b=M(s.segs,s.voll,s.segs[0]);return'<td class="'+(y+" pz-livecell pz-liveno").trim()+'">▶</td><td class="pz-livecell">'+b+'</td><td class="pz-tot pz-livecell">'+s.total+"</td>"}return'<td class="'+y+'"></td><td></td><td></td>'};let g="";for(let a=1;a<c.length;a++){const s=c[a];if(!s)continue;const d=!!(s.live1||s.live2),u=d&&!s.p1&&!s.p2,y=s.p1&&s.p1.kind==="foul3"||s.p2&&s.p2.kind==="foul3",b=u?' class="pz-live"':y?' class="pz-3frow"':"",S=d&&!u?"pz-no pz-liveno":"pz-no",A=""+a;g+="<tr"+b+'><td class="'+S+'">'+A+"</td>"+h(s.p1,s.live1,!1,l)+h(s.p2,s.live2,!0,i)+"</tr>"}g||(g='<tr><td colspan="7" class="pz-empty">Noch keine Aufnahmen.</td></tr>'),n.innerHTML='<colgroup><col style="width:9%"><col style="width:8%"><col style="width:14%"><col style="width:15%"><col style="width:8%"><col style="width:14%"><col style="width:15%"></colgroup><thead><tr><th>Aufn.</th><th colspan="3" class="pz-h1">'+w(t.player1||"Spieler 1")+' (Rot)</th><th colspan="3" class="pz-h2 pz-bl">'+w(t.player2||"Spieler 2")+' (Blau)</th></tr><tr class="pz-sub"><th>Nr.</th><th>F</th><th>Pkt.</th><th>Gesamt</th><th class="pz-bl">F</th><th>Pkt.</th><th>Gesamt</th></tr></thead><tbody>'+g+"</tbody>"}gt(ut(ct,"tables/"+v),t=>Tt(t.val()));</script>
+</head>
+
+<body>
+  <div id="toolbar">
+    <div class="title" id="tbtitle">📋 14.1 Protokoll</div>
+    <div class="actions">
+      <a id="boardlink" href="#">↩ Zum Board</a>
+      <button id="druck" type="button" onclick="window.print()">🖨 Drucken</button>
+      <button id="log-share" type="button">📤 Senden</button>
+    </div>
+  </div>
+
+  <div id="sheet">
+    <div id="summary"></div>
+    <div id="tablewrap"><table id="ptable"></table></div>
+    <div id="legend">
+      <span><b class="pz-f">/</b> 1. Foul</span>
+      <span><b class="pz-f">//</b> 2. Foul</span>
+      <span><b class="pz-f3">3F</b> drittes Foul (−1 und zusätzlich −15)</span>
+      <span><b class="pz-f">−2</b> Eröffnungsfoul</span>
+      <span><b style="color:#1a7a1a;">S</b> Sicherheit</span>
+      <span><b style="color:#1133cc;">V</b> Verschossen</span>
+      <span><b>HS</b> = Höchstserie <span class="pz-hs">(gelb markiert)</span></span>
+      <span><b style="color:#1f3b73;">▶</b> laufende Aufnahme</span>
+      <span><b>*</b> Rack mit Null-Kugel, alle 15 neu</span>
+      <span id="log-time"></span>
+    </div>
+  </div>
+  <div id="note">Diese Seite aktualisiert sich automatisch (Live-Stand). Nur Ansicht – kein Schreibzugriff.</div>
+
+</body>
+</html>

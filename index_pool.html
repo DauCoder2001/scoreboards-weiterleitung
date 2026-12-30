@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html>
+<head>
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta charset="UTF-8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0d88d0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no, maximum-scale=1">
+<title>8/9/10-Ball Scoreboard</title>
+
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #dddddd;
+  overflow: hidden;
+  touch-action: manipulation;   /* aus der Offline-Fassung: kein Zoom bei schnellem Doppeltipp */
+  height: 100vh;
+  height: 100dvh;   /* iOS: echte sichtbare Hoehe, auch mit Adressleiste */
+  display: flex;
+  flex-direction: column;
+  /* Kiosk: keine Text-/Element-Auswahl auf dem Tablet (iOS braucht die -webkit-Varianten) */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Header (Grid wie 14.1: links Home+Hilfe, Mitte Titel, rechts Neues Match+Uhr) */
+#header {
+  background: #1f3b73;
+  color: white;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1vmin;
+  padding: 0.8vmin 2vmin;
+  font-weight: bold;
+}
+
+#hdr-title { font-size: 4vmin; text-align: center; white-space: nowrap; }
+.hdr-left  { display: flex; align-items: center; gap: 2vmin;   justify-self: start; }
+.hdr-right { display: flex; align-items: center; gap: 1.5vmin; justify-self: end; }
+
+#clock {
+  font-size: 3vmin;
+  font-weight: bold;
+}
+
+/* Zur Tablet-Startseite */
+#home-btn {
+  font-size: 3vmin;
+  line-height: 1;
+  padding: 0.4vmin 1.2vmin;
+  margin: 0;
+  border: none;
+  border-radius: 1vmin;
+  background: rgba(255,255,255,0.15);
+  color: #fff;
+  cursor: pointer;
+}
+
+/* Hilfe / Neues Match in der Kopfzeile (kompakt, helleres Blau, wie 14.1) */
+.hdr-btn {
+  font-size: 2.4vmin;
+  line-height: 1;
+  padding: 0.7vmin 1.5vmin;   /* gleiche Hoehe wie #home-btn (3.8vmin), Inhalt kleiner */
+  margin: 0;
+  border: none;
+  border-radius: 1vmin;
+  background: #3461a8;
+  color: #fff;
+  font-weight: bold;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* Break-Anzeige */
+#break-info {
+  text-align: center;
+  font-size: 4vmin;
+  font-weight: bold;
+  margin-top: 1vmin;
+}
+
+#break-text {
+  color: red;
+}
+
+/* Ausspielziel (Race to) – nur Frei-Modus, Optik wie 14.1-Ziel */
+#pool-target {
+  display: none;
+  text-align: center;
+  font-size: 3vmin;
+  font-weight: bold;
+  margin-top: 0.4vmin;
+}
+#pool-target button {
+  font-size: 2.5vmin;
+  margin: 0 0 0 1vmin;
+  padding: 0.8vmin 1.8vmin;
+  border-radius: 0.8vmin;
+  border: 1px solid #666;
+  background: #f0f0f0;
+  cursor: pointer;
+}
+
+/* Spieler */
+#players {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1vmin 4vmin;
+  font-size: 10vmin;    /* Namen, gleich gross wie beim 14.1 (bis 18.10.2026: 7,5) */
+  font-weight: bold;
+  position: relative;
+  z-index: 5;
+}
+
+.player-box {
+  flex: 1;
+  text-align: center;
+  min-width: 0;   /* ohne dies reisst ein langer nowrap-Name seine Haelfte auf */
+}
+
+/* Namen bleiben einzeilig; zu lange Namen verkleinert namenEinpassen(),
+   darunter (5vmin) wird mit "…" abgeschnitten. */
+/* feste Zeilenhoehe: der Stiftknopf bleibt auf gleicher Hoehe, auch wenn ein
+   Name verkleinert wurde */
+#p1, #p2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+           height: 12vmin; line-height: 12vmin; }   /* Platz fuer Unterlaengen bei 10vmin */
+
+.player-left { color: red; }
+.player-right { color: blue; }
+
+/* display: block nimmt den Knopf aus der Grundlinien-Ausrichtung - sonst bleibt der
+   Abstand am Strut der Namenszeile haengen und ein kleineres Margin wirkt gar nicht;
+   margin auto haelt ihn zentriert. */
+.edit-btn {
+  font-size: 2.5vmin;
+  display: block;
+  margin: 0.4vmin auto 0;
+  cursor: pointer;
+}
+
+/* Score Hauptbereich */
+/* Tippflaechen: die Klick-Listener haengen an #s1/#s2, also an der ganzen Grid-Zelle.
+   Die Polsterung HIER schneidet Flaeche weg (tote Zonen am Rand und auf dem Doppelpunkt),
+   die Polsterung in #s1/#s2/#colon verschiebt nur den Inhalt und laesst die Zelle voll.
+   - Mittelspalte 12vmin = senkrechte tote Zone auf dem Doppelpunkt
+   - aussen 8vmin seitlich / 12vmin unten Abstand zu Bildschirmrand und unterer Leiste
+   - Ausgleich, damit die Ziffern unter den ✏️-Buttons bleiben:
+     L = 4 − seitlich + Mitte/2 = 4 − 8 + 6 = 2vmin
+   - Ziffern 9,65vmin ueber der Mitte: (unten 12 + innen 7,3) / 2 */
+#scores {
+  display: grid;
+  grid-template-columns: 1fr 12vmin 1fr;
+  padding: 0 8vmin 12vmin;
+  flex: 1 1 auto;
+  min-height: 20vh;
+  position: relative;
+  z-index: 1;
+}
+
+.score {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 34.5vmin; /* Dynamisch, Option B */
+  font-weight: bold;
+  user-select: none;
+}
+
+#s1 { color: red;  padding: 0 0 7.3vmin 2vmin; }
+#s2 { color: blue; padding: 0 2vmin 7.3vmin 0; }
+
+/* Doppelpunkt */
+#colon {
+  font-size: 13.8vmin;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 7.3vmin;   /* mit den Ziffern mit nach oben */
+}
+
+/* Untere Leiste (wie 14.1): Undo + Spiel abbrechen links, Seitenwechsel mittig,
+   Protokoll rechts */
+#bottom-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1vmin;
+  /* unten 4vmin: ueber dem Rahmen von Wandhalterung oder Tabletaufsteller; iOS: Home-Indikator freihalten */
+  padding: 0.4vmin 1.5vmin calc(4vmin + env(safe-area-inset-bottom)) 1.5vmin;
+  position: relative;
+  z-index: 10;
+  flex: 0 0 auto;
+}
+#bottom-bar button { margin: 0; }
+/* Links und rechts teilen sich den Rest zu gleichen Teilen, damit die Mitte
+   unabhaengig von deren Breite exakt in der Bar-Mitte sitzt */
+.bb-left, .bb-right { display: flex; align-items: flex-end; gap: 0.6vmin; flex: 1 1 0; }
+.bb-right { justify-content: flex-end; }
+.bb-center { display: flex; align-items: flex-end; justify-content: center; gap: 1vmin; flex: 0 0 auto; }
+/* Undo + Protokoll + Spiel abbrechen + Zurück zum Turnier etwas kleiner (wie 14.1) */
+#undoBtn, #logBtn, #btn-abort, #btn-back { font-size: 2.7vmin; padding: 0.9vmin 1.8vmin; border: 1px solid #666; }
+/* Seitenwechsel 20% kleiner als Standardbuttons */
+#btn-swap { font-size: 2.8vmin; padding: 1.2vmin 2vmin; }
+
+button {
+  font-size: 3.5vmin;
+  padding: 1.5vmin 2.5vmin;
+  margin: 1vmin;
+  border-radius: 1vmin;
+  border: none;
+  background: #f0f0f0;
+}
+
+button:disabled { opacity: 0.4; }
+
+/* Bestätigungs-Panel (Turnier: Race-to erreicht) – kompaktes, fixiertes Overlay oben */
+#confirm-panel {
+  display: none;
+  position: fixed;
+  left: 50%;
+  top: 6.5vh;
+  transform: translateX(-50%);
+  z-index: 90;
+  text-align: center;
+  background: #fff7e6;
+  border: 0.3vmin solid #e67e22;
+  border-radius: 1.2vmin;
+  padding: 1.2vmin 2.5vmin;
+  box-shadow: 0 0.5vmin 2vmin rgba(0,0,0,0.35);
+  max-width: 92vw;
+}
+#confirm-text { font-size: 2.8vmin; font-weight: bold; color: #1f3b73; margin-bottom: 0.6vmin; }
+#confirm-panel .hint { display: block; font-size: 1.8vmin; color: #666; margin-top: 0.5vmin; }
+#btn-confirm, #btn-newmatch { background: #28a745; color: #fff; font-size: 2.8vmin; padding: 1vmin 2.5vmin; margin: 0.5vmin; }
+#btn-confirm:disabled { opacity: 0.6; cursor: wait; }
+
+/* Picker-Overlay (Turnier: Spielauswahl) */
+#picker {
+  display: none;
+  position: fixed; inset: 0;
+  background: #1f3b73;
+  z-index: 100;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-y: auto;
+  padding: 4vmin;
+  box-sizing: border-box;
+}
+#picker-box {
+  background: #fff;
+  border-radius: 2vmin;
+  padding: 3vmin;
+  width: 100%;
+  max-width: 90vmin;
+}
+#picker-box h2 { color: #1f3b73; margin: 0 0 2vmin; text-align: center; font-size: 4.5vmin; }
+#picker-filter { width: 100%; padding: 1.5vmin; font-size: 3vmin; margin-bottom: 2vmin; border: 1px solid #cbd5e1; border-radius: 1vmin; box-sizing: border-box; }
+#picker-list { display: flex; flex-direction: column; gap: 1.5vmin; }
+.pick-item {
+  font-size: 3.5vmin; padding: 2.2vmin; border: none; border-radius: 1.2vmin;
+  background: #e8f0fe; color: #1f3b73; cursor: pointer; width: 100%;
+}
+.pick-item:hover { background: #d3e3fd; }
+.pick-item.busy { background: #eee; color: #999; cursor: not-allowed; }
+.pick-vs { color: #888; margin: 0 1.2vmin; font-size: 2.8vmin; }
+.busy-note { font-size: 2.2vmin; color: #c0392b; }
+#btn-free { margin-top: 3vmin; width: 100%; background: #6c757d; color: #fff; }
+/* Wechsel zum 14.1-Board: kein Spiel, deshalb andere Optik als die Liste */
+.pick-wechsel { width: 100%; margin-top: 2vmin; background: #fff; color: #1f3b73;
+  border: 0.3vmin solid #1f3b73; font-size: 3vmin; padding: 1.8vmin; border-radius: 1.2vmin; }
+/* Liga: mehrere Begegnungen zugleich - Ueberschrift je Begegnung */
+.pick-begegnung { display: block; font-size: 2.8vmin; font-weight: bold; color: #1f3b73; margin: 2vmin 0 0.5vmin; text-align: left; }
+.pick-notiz { display: block; text-align: center; font-size: 2.4vmin; color: #666; margin-top: 2.5vmin; }
+/* Partie, die hier laeuft, deren Stand am Tisch aber fehlt */
+.pick-item.pick-haengt { background: #fff4e0; border: 0.3vmin solid #b8860b; margin-bottom: 2vmin; }
+#yield-wechsel { background: #1f3b73; color: #fff; font-size: 3.5vmin; padding: 2vmin 4vmin; display: none; }
+
+/* Nachgeben-Overlay: ein anderes Geraet steuert diesen Tisch (verhindert Schreib-Krieg) */
+#yield-overlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: #1f3b73;
+  color: #fff;
+  z-index: 120;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding: 6vmin;
+  box-sizing: border-box;
+}
+#yield-overlay h2 { font-size: 5vmin; margin: 0 0 2vmin; }
+#yield-overlay p { font-size: 3vmin; margin: 0 0 4vmin; max-width: 80vmin; line-height: 1.4; }
+#yield-overlay .row { display: flex; gap: 3vmin; flex-wrap: wrap; justify-content: center; }
+#yield-home    { background: #28a745; color: #fff; font-size: 3.5vmin; padding: 2vmin 4vmin; }
+#yield-reclaim { background: #6c757d; color: #fff; font-size: 3.5vmin; padding: 2vmin 4vmin; }
+
+/* Hilfe-Overlay (Inhalt folgt spaeter) – Optik wie 14.1 */
+#help-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55);
+  z-index: 135; align-items: center; justify-content: center; padding: 2vmin; }
+#help-card { background: #fff; color: #222; width: 100%; max-width: 680px; max-height: 92vh;
+  border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 12px 40px rgba(0,0,0,.4); font-family: Arial, sans-serif; }
+#help-head { background: #1f3b73; color: #fff; display: flex; align-items: center;
+  justify-content: space-between; padding: 10px 14px; }
+#help-title { font-size: 18px; font-weight: bold; }
+#help-head button { background: rgba(255,255,255,.16); color: #fff; border: none;
+  border-radius: 7px; padding: 6px 11px; font-size: 14px; margin: 0; cursor: pointer; }
+#help-head-actions { display: flex; align-items: center; gap: 8px; }
+/* Einstellungs-Dialog (Race to + Anstoss) – ergaenzt die .app-dlg-*-Klassen aus js/dialogs.js.
+   Die Auswahl muss ".app-dlg-box ..." mitfuehren: die dortige Regel ".app-dlg-box button"
+   ist spezifischer als eine einzelne Klasse und wuerde sonst Farbe und Rahmen ueberschreiben. */
+.set-dlg-label { font-size: 15px; line-height: 1.5; margin-top: 16px; }
+.set-dlg-hint { font-size: 13px; color: #666; margin-top: 6px; }
+.app-dlg-box .set-dlg-break { background: #3461a8; color: #fff; font-weight: bold; font-size: 14px;
+  border: 1px solid transparent; border-radius: 7px; padding: 9px 18px; margin-top: 6px; cursor: pointer; }
+.app-dlg-box .set-dlg-break:hover { background: #2a4f8a; }
+.app-dlg-box .set-dlg-break.on { border-color: #ffd27f; }
+#help-body { overflow-y: auto; padding: 4px 18px 16px; font-size: 15px; line-height: 1.5;
+  color: #222; min-height: 18vh; }
+#help-body h3 { color: #1f3b73; font-size: 15px; margin: 14px 0 4px; }
+#help-body ul { margin: 4px 0; padding-left: 20px; }
+#help-body li { margin: 3px 0; }
+#help-body p { margin: 4px 0; }
+.ball-ico { vertical-align: -4px; margin-right: 2px; }
+
+/* Protokoll-Overlay: letzte 10 Spiele an diesem Tisch – Optik wie 14.1 */
+#log-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.55);
+  z-index: 130; align-items: center; justify-content: center; padding: 2vmin; }
+#log-card { background: #fff; color: #222; width: 100%; max-width: 640px; max-height: 92vh;
+  border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
+  box-shadow: 0 12px 40px rgba(0,0,0,.4); font-family: Arial, sans-serif; }
+#log-head { background: #1f3b73; color: #fff; display: flex; align-items: center;
+  justify-content: space-between; padding: 10px 14px; }
+#log-title { font-size: 18px; font-weight: bold; }
+#log-head button { background: rgba(255,255,255,.16); color: #fff; border: none;
+  border-radius: 7px; padding: 6px 12px; font-size: 14px; margin: 0; cursor: pointer; }
+#log-scroll { overflow-y: auto; padding: 6px 12px 12px; }
+#log-table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: center; }
+#log-table th, #log-table td { padding: 6px 4px; }
+#log-table thead th { color: #555; font-size: 12px; border-bottom: 1px solid #ccc; }
+#log-table tbody tr:nth-child(even) { background: #fafafa; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; color: #fff; }
+.badge-pool { background: #e67e22; }
+.badge-141 { background: #27ae60; }
+.p1c { color: #cc0000; font-weight: bold; }
+.p2c { color: #1133cc; font-weight: bold; }
+.log-empty { color: #888; text-align: center; padding: 18px; }
+/* Start-Hinweis beim Wechsel mit einem Spiel aus dem 14.1-Board (js/start-hinweis.js) */
+#start-hinweis { position: fixed; inset: 0; z-index: 125; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; background: #f4f6fa; color: #1f3b73; text-align: center; padding: 4vmin; }
+.start-hinweis-titel { font-size: 6vmin; font-weight: bold; }
+.start-hinweis-text { font-size: 4vmin; color: #555; }
+</style>
+
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMzAiIGZpbGw9IiMxYTFhMWEiLz4KICA8Y2lyY2xlIGN4PSIyNCIgY3k9IjIyIiByPSI4IiBmaWxsPSIjZmZmZmZmIiBvcGFjaXR5PSIwLjE4Ii8+CiAgPGNpcmNsZSBjeD0iMzIiIGN5PSIzMiIgcj0iMTUiIGZpbGw9IiNmZGZkZjIiLz4KICA8dGV4dCB4PSIzMiIgeT0iMzkiIGZvbnQtZmFtaWx5PSJBcmlhbCwgSGVsdmV0aWNhLCBzYW5zLXNlcmlmIiBmb250LXNpemU9IjIyIiBmb250LXdlaWdodD0iYm9sZCIgZmlsbD0iIzExMSIgdGV4dC1hbmNob3I9Im1pZGRsZSI+ODwvdGV4dD4KPC9zdmc+Cg==">
+  <!-- Eigene Dialoge (alert, confirmModal, promptModal). Als Modul eingebunden, damit
+     der Bau es mitnimmt; es laeuft trotzdem vor dem Hauptskript, weil es davor steht. -->
+  <script type="module" crossorigin>(function(){const t=document.createElement("link").relList;if(t&&t.supports&&t.supports("modulepreload"))return;for(const i of document.querySelectorAll('link[rel="modulepreload"]'))a(i);new MutationObserver(i=>{for(const r of i)if(r.type==="childList")for(const o of r.addedNodes)o.tagName==="LINK"&&o.rel==="modulepreload"&&a(o)}).observe(document,{childList:!0,subtree:!0});function n(i){const r={};return i.integrity&&(r.integrity=i.integrity),i.referrerPolicy&&(r.referrerPolicy=i.referrerPolicy),i.crossOrigin==="use-credentials"?r.credentials="include":i.crossOrigin==="anonymous"?r.credentials="omit":r.credentials="same-origin",r}function a(i){if(i.ep)return;i.ep=!0;const r=n(i);fetch(i.href,r)}})();(function(){const e=document.createElement("style");e.textContent=".app-dlg-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:99999;}.app-dlg-box{background:#fff;color:#333;border-radius:10px;padding:22px 24px;max-width:460px;width:90%;box-shadow:0 12px 40px rgba(0,0,0,.35);font-family:Arial,sans-serif;}.app-dlg-box .app-dlg-title{font-weight:bold;color:#1f3b73;font-size:16px;margin-bottom:10px;}.app-dlg-box .app-dlg-msg{white-space:pre-wrap;font-size:15px;line-height:1.5;}.app-dlg-box .app-dlg-input{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;margin-top:12px;box-sizing:border-box;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default;}.app-dlg-box .app-dlg-actions{text-align:right;margin-top:18px;}.app-dlg-box .app-dlg-actions button{margin-left:8px;}.app-dlg-box button{background:#1f3b73;color:#fff;border:none;padding:9px 22px;border-radius:7px;font-weight:bold;font-size:14px;cursor:pointer;}.app-dlg-box button:hover{background:#16294f;}.app-dlg-box button.app-dlg-cancel{background:#6c757d;}.app-dlg-box button.app-dlg-cancel:hover{background:#5a6268;}",(document.head||document.documentElement).appendChild(e);function t(i){const r=document.createElement("div");return r.className="app-dlg-overlay",r.innerHTML='<div class="app-dlg-box" role="dialog" aria-modal="true">'+i+"</div>",document.body.appendChild(r),r}const n='<div class="app-dlg-title">🎱 Billard-Turnier</div>';function a(i,r){if(r.key!=="Tab")return;const o=[...i.querySelectorAll("button, input")].filter(d=>!d.disabled);if(o.length===0)return;const s=o[0],c=o[o.length-1],p=document.activeElement;(!i.contains(p)||r.shiftKey&&p===s||!r.shiftKey&&p===c)&&(r.preventDefault(),(r.shiftKey?c:s).focus())}window.alert=function(i){const r=t(n+'<div class="app-dlg-msg"></div><div class="app-dlg-actions"><button type="button" class="app-dlg-ok">OK</button></div>');r.querySelector(".app-dlg-msg").textContent=String(i??"");const o=()=>{r.remove(),document.removeEventListener("keydown",s)};function s(c){c.key==="Escape"?o():a(r,c)}r.querySelector(".app-dlg-ok").addEventListener("click",o),r.addEventListener("click",c=>{c.target===r&&o()}),document.addEventListener("keydown",s),r.querySelector(".app-dlg-ok").focus()},window.confirmModal=function(i,r){return r=r||{},new Promise(o=>{const s=t(n+'<div class="app-dlg-msg"></div><div class="app-dlg-actions"><button type="button" class="app-dlg-cancel"></button><button type="button" class="app-dlg-ok"></button></div>');s.querySelector(".app-dlg-msg").textContent=String(i??""),s.querySelector(".app-dlg-cancel").textContent=r.abbrechen||"Abbrechen",s.querySelector(".app-dlg-ok").textContent=r.ok||"OK";const c=d=>{s.remove(),document.removeEventListener("keydown",p),o(d)};function p(d){d.key==="Escape"?c(!1):a(s,d)}s.querySelector(".app-dlg-ok").addEventListener("click",()=>c(!0)),s.querySelector(".app-dlg-cancel").addEventListener("click",()=>c(!1)),s.addEventListener("click",d=>{d.target===s&&c(!1)}),document.addEventListener("keydown",p),s.querySelector(r.vorsicht?".app-dlg-cancel":".app-dlg-ok").focus()})},window.promptModal=function(i,r,o){return o=o||{},new Promise(s=>{const c=t(n+'<div class="app-dlg-msg"></div><input type="text" class="app-dlg-input"><div class="app-dlg-actions"><button type="button" class="app-dlg-cancel">Abbrechen</button><button type="button" class="app-dlg-ok">OK</button></div>');c.querySelector(".app-dlg-msg").textContent=String(i??"");const p=c.querySelector(".app-dlg-input");p.value=r==null?"":String(r),o.maxLength&&(p.maxLength=o.maxLength),o.numeric&&(p.inputMode="numeric",p.addEventListener("input",()=>{let h=p.value.replace(/\D/g,"");o.maxLength&&(h=h.slice(0,o.maxLength)),p.value=h}));const d=h=>{c.remove(),document.removeEventListener("keydown",m),s(h)};function m(h){h.key==="Escape"?d(null):a(c,h)}c.querySelector(".app-dlg-ok").addEventListener("click",()=>d(p.value)),c.querySelector(".app-dlg-cancel").addEventListener("click",()=>d(null)),p.addEventListener("keydown",h=>{h.key==="Enter"&&(h.preventDefault(),d(p.value))}),c.addEventListener("click",h=>{h.target===c&&d(null)}),document.addEventListener("keydown",m),setTimeout(()=>{p.focus(),p.select()},30)})}})();const Pe="modulepreload",Fe=function(e,t){return new URL(e,t).href},pe={},He=function(t,n,a){let i=Promise.resolve();if(n&&n.length>0){let p=function(d){return Promise.all(d.map(m=>Promise.resolve(m).then(h=>({status:"fulfilled",value:h}),h=>({status:"rejected",reason:h}))))};const o=document.getElementsByTagName("link"),s=document.querySelector("meta[property=csp-nonce]"),c=s?.nonce||s?.getAttribute("nonce");i=p(n.map(d=>{if(d=Fe(d,a),d in pe)return;pe[d]=!0;const m=d.endsWith(".css"),h=m?'[rel="stylesheet"]':"";if(a)for(let D=o.length-1;D>=0;D--){const j=o[D];if(j.href===d&&(!m||j.rel==="stylesheet"))return}else if(document.querySelector(`link[href="${d}"]${h}`))return;const k=document.createElement("link");if(k.rel=m?"stylesheet":Pe,m||(k.as="script"),k.crossOrigin="",k.href=d,c&&k.setAttribute("nonce",c),document.head.appendChild(k),m)return new Promise((D,j)=>{k.addEventListener("load",D),k.addEventListener("error",()=>j(new Error(`Unable to preload CSS for ${d}`)))})}))}function r(o){const s=new Event("vite:preloadError",{cancelable:!0});if(s.payload=o,window.dispatchEvent(s),!s.defaultPrevented)throw o}return i.then(o=>{for(const s of o||[])s.status==="rejected"&&r(s.reason);return t().catch(r)})};function Ue(){const e=document.getElementById("app");if(!e)return;const t="";e.style.height=t,e.style.minHeight=t}window.addEventListener("resize",Ue);const ae="cuedesk-training-einblenden";function fe(){try{return localStorage.getItem(ae)==="1"}catch{return!1}}function je(e){try{localStorage.setItem(ae,e?"1":"0")}catch{}}function Ke(){const e=document.getElementById("trainingKnopf");if(!e)return;const t=()=>{e.textContent=fe()?"Training ausblenden":"Training einblenden"};e.addEventListener("click",()=>{je(!fe()),t()}),t(),e.hidden=!1,document.querySelectorAll("[data-nur-offline]").forEach(n=>{n.hidden=!1})}const we=10,ve=e=>`cuedesk-scoreboard-protokoll-tisch-${e}`;function ie(e){if(!e)return[];try{const t=JSON.parse(e);return Array.isArray(t)?t.filter(n=>n&&typeof n=="object"&&typeof n.player1=="string"):[]}catch{return[]}}function We(e,t,n=new Date){return[{table:t.tisch,gameType:"pool",player1:t.player1,player2:t.player2,score1:t.score1,score2:t.score2,date:n.toLocaleDateString("de-DE"),timestamp:n.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}),serverTimestamp:n.getTime()},...e].slice(0,we)}function Ge(e,t,n,a){return e<=0&&t<=0?!1:n<=0||a}const ke="scoreboards.cuedesk.de",Ve="daucoder2001.github.io",Se=`https://${Ve}/scoreboards/`,J="cuedesk-umzug-erledigt",K="cuedesk-umzug-lauf",W="boardId",ee="#uebergabe=",Ze=/^cuedesk-scoreboard-tisch-[1-9]\d*$/,Je=/^cuedesk-scoreboard-protokoll-tisch-[1-9]\d*$/,Xe=["index.html","index_pool.html","index141.html","14.1_Log.html","index_training.html"];function Ye(e,t){if(!t||!e.startsWith(ee))return null;try{const n=JSON.parse(decodeURIComponent(e.slice(ee.length)));return n?.lauf!==t||!n.werte||typeof n.werte!="object"?null:n.werte}catch{return null}}const Qe=e=>{try{const t=JSON.parse(e);return t&&typeof t=="object"&&!Array.isArray(t)?t:null}catch{return null}};function et(e,t){const n=r=>typeof t[r]=="string"?t[r]:null,a=n(W);a&&e.getItem(W)===null&&e.setItem(W,a);const i=e.getItem(W);for(const r of Object.keys(t)){const o=n(r);if(!(o===null||e.getItem(r)!==null)){if(r===ae&&(o==="1"||o==="0"))e.setItem(r,o);else if(Je.test(r)&&ie(o).length)e.setItem(r,o);else if(Ze.test(r)){const s=Qe(o);if(!s)continue;a&&s.owner===a&&(s.owner=i),e.setItem(r,JSON.stringify(s))}}}}function tt(e,t,n){const a=e.slice(e.lastIndexOf("/")+1),i=new URLSearchParams({lauf:n,seite:Xe.includes(a)?a:"index.html"}),r=new URLSearchParams(t).get("table");return r&&/^[1-9]\d*$/.test(r)&&i.set("table",r),`${Se}uebergabe.html?${i}`}function nt(){return navigator.standalone===!0||window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches}async function rt(){try{return(await fetch(`${Se}uebergabe.html`,{cache:"no-store",signal:AbortSignal.timeout(3e3)})).ok}catch{return!1}}async function at(){if(window.location.hostname===ke){try{if(window.location.hash.startsWith(ee)){const t=Ye(window.location.hash,sessionStorage.getItem(K));window.history.replaceState(null,"",window.location.pathname+window.location.search),t&&localStorage.getItem(J)===null&&et(localStorage,t),t&&localStorage.setItem(J,new Date().toISOString()),sessionStorage.removeItem(K);return}if(localStorage.getItem(J)!==null||nt()||!await rt())return;const e=Array.from(crypto.getRandomValues(new Uint8Array(16)),t=>t.toString(16).padStart(2,"0")).join("");sessionStorage.setItem(K,e)}catch{return}window.location.replace(tt(window.location.pathname,window.location.search,sessionStorage.getItem(K)??"")),await new Promise(()=>{})}}const it=()=>window.location.hostname===ke;function lt(){!it()||!("serviceWorker"in navigator)||navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(e=>console.warn("Boards nicht abgelegt:",e))}function ge(e){return e.replace(/\s*\([^()]*\)\s*$/,"").trim()||e}function ot(e,t){const n=s=>[ge(String(s.player1??"")),ge(String(s.player2??""))].sort(),[a,i]=n(e),[r,o]=n(t);return a!==""&&i!==""&&a===r&&i===o}function st(){const e=globalThis.crypto;if(typeof e?.randomUUID=="function")return e.randomUUID();const t=new Uint8Array(16);if(typeof e?.getRandomValues=="function")e.getRandomValues(t);else for(let a=0;a<16;a+=1)t[a]=Math.floor(Math.random()*256);t[6]=t[6]&15|64,t[8]=t[8]&63|128;const n=[...t].map(a=>a.toString(16).padStart(2,"0")).join("");return`${n.slice(0,8)}-${n.slice(8,12)}-${n.slice(12,16)}-${n.slice(16,20)}-${n.slice(20)}`}let T="offline",R="1";async function ct(){await at(),lt();const e=new URLSearchParams(window.location.search),t=e.get("table"),n=t&&/^[1-9]\d*$/.test(t)?t:null;return e.get("partie"),T="offline",R=n??"1",{betriebsart:T,tisch:R}}function S(){return T==="angebunden"}function le(){return S()?new URL("../?geraet",window.location.href).toString():new URL("./index.html",window.location.href).toString()}const w={};function v(e,t){return{pfad:t}}function Ee(){return Date.now()}async function ut(){}const te=new Map,dt=new Map;function Te(e,t){dt.set(e,t);const n=t==null?null:structuredClone(t);(te.get(e)??new Set).forEach(a=>a({val:()=>n}))}function xe(e){const t=/^tables\/(\d+)$/.exec(e);return t?t[1]:null}const ne=e=>`cuedesk-scoreboard-tisch-${e}`;let G=null;async function M(e,t){const n=xe(e.pfad);if(n&&(Te(e.pfad,t),T!=="zuschauer")){if(!S()){try{t===null?localStorage.removeItem(ne(n)):localStorage.setItem(ne(n),JSON.stringify(t))}catch{}return}t?.owner,G!==null&&window.clearTimeout(G),G=window.setTimeout(()=>{pt()},150)}}async function pt(){G=null}function Ie(e,t){const n=te.get(e.pfad)??new Set;if(n.add(t),te.set(e.pfad,n),e.pfad==="tournament/active"||e.pfad==="tournament/active/status"||e.pfad==="tournament/tvView"||e.pfad==="tournament/spieltag"||e.pfad==="tournament/teamstand"||e.pfad==="tournament/endplaetze"||e.pfad==="tournament/turnierbaum"||e.pfad==="tournament_archive")return queueMicrotask(()=>t({val:()=>null})),()=>n.delete(t);if(e.pfad.startsWith("tournament/")||e.pfad==="system/tvSettings")return queueMicrotask(()=>t({val:()=>null})),()=>n.delete(t);if(e.pfad==="tables")return queueMicrotask(()=>t({val:()=>null})),()=>n.delete(t);const a=xe(e.pfad);if(!a)return()=>n.delete(t);if(!S()&&T!=="zuschauer"){let i=null;try{const r=localStorage.getItem(ne(a));i=r?JSON.parse(r):null}catch{i=null}return queueMicrotask(()=>Te(e.pfad,i)),()=>n.delete(t)}return ft(e.pfad),()=>n.delete(t)}async function ft(e){}function Le(e){return{key:st(),then:t=>Promise.resolve().then(t)}}async function H(e,t){return/^tournament\/active\/schedule\/(.+)$/.exec(e.pfad),(a=>({committed:!1,snapshot:{val:()=>a}}))(null)}async function Be(e,t){}function gt(e){if(T==="offline")try{const t=ve(R),n=We(ie(localStorage.getItem(t)),{tisch:R,...e});localStorage.setItem(t,JSON.stringify(n))}catch{}}async function mt(e){if(e.pfad==="results"&&T==="offline"){let t=[];try{t=ie(localStorage.getItem(ve(R)))}catch{}return{val:()=>Object.fromEntries(t.map((n,a)=>[String(a),n]))}}return{val:()=>null}}async function V(e,t="",n={}){return null}async function ht(e){const{disziplinDialog:t}=await He(async()=>{const{disziplinDialog:n}=await Promise.resolve().then(()=>yn);return{disziplinDialog:n}},void 0,import.meta.url);return t(e)}async function yt(e,t){return{ok:!1,fehler:"Nicht mit CueDesk verbunden."}}const O=e=>String(e).includes("FREILOS");function bt(e,t,n){if(!e||e.tournamentMatchId)return null;const a=o=>typeof o=="number"?o:0,i=e.player1||"Spieler 1",r=e.player2||"Spieler 2";{if(e.gameType!=="14.1"||e.locked)return null;const o=a(e.inn1)+a(e.inn2);if(!(a(e.s1)!==0||a(e.s2)!==0||o>0||Array.isArray(e.log)&&e.log.length>0))return null;const c=o===1?"1 Aufnahme":`${o} Aufnahmen`;return`An Tisch ${n} läuft ein 14.1-Spiel:
+${i} ${a(e.s1)} : ${a(e.s2)} ${r} (${c})
+
+Auf 8/9/10-Ball wechseln? Der 14.1-Spielstand geht dabei verloren.`}}function $e(e,t){if(!e||e.tournamentMatchId||e.gameType!=="pool")return!1;if(e.frei)return!0;const n=!!e.player1&&e.player1!=="Spieler 1"||!!e.player2&&e.player2!=="Spieler 2";return(e.score1||0)!==0||(e.score2||0)!==0||!!e.startedAt||n}function Me(e,t){return!e||!e.schedule?[]:Object.entries(e.schedule).filter(([,n])=>n.status!=="pending"||!n.player1||!n.player2?!1:n.discipline==="14.1").map(([n,a])=>({id:n,...a}))}function wt(e,t,n,a){return!e||!e.schedule?[]:Object.entries(e.schedule).filter(([i,r])=>!oe(r,n)||i===a?.tournamentMatchId?!1:r.discipline!=="14.1").map(([i,r])=>({id:i,...r}))}function vt(e,t){return!e||!e.tournamentMatchId?!1:e.gameType!=="pool"}function kt(e,t){return e===1?"Ein 14.1-Spiel wartet noch:":`${e} 14.1-Spiele warten noch:`}function St(e){const t=new Set;return Object.values(e?.schedule??{}).forEach(n=>{n.status==="running"&&(n.player1&&t.add(n.player1),n.player2&&t.add(n.player2),(n.personen??[]).forEach(a=>t.add(a)))}),t}function Et(e,t){return e.personen&&e.personen.length>0?e.personen.every(n=>!t.has(n)):!t.has(e.player1)&&!t.has(e.player2)}function Tt(e){const t=new Set;return Object.values(e?.schedule??{}).forEach(n=>{n.status==="pending"&&(n.player1&&!O(n.player1)&&t.add(n.player1),n.player2&&!O(n.player2)&&t.add(n.player2))}),[...t].sort((n,a)=>n.localeCompare(a))}function xt(e,t){const n=e[t]?.begegnung;return n&&(t===0||e[t-1]?.begegnung!==n)?n:null}function It(e,t){if(!e||!e.schedule)return[];const n=St(e);let a=Object.entries(e.schedule).filter(([,r])=>r.status==="pending"&&r.discipline!=="14.1").map(([r,o])=>({id:r,...o}));return t&&(a=a.filter(r=>r.player1===t||r.player2===t)),a.map(r=>{const o=r.player1==null||r.player2==null,s=!o&&(O(r.player1)||O(r.player2)),c=!o&&(s||Et(r,n));return{...r,_waiting:o,_freilos:s,_playable:c}}).sort((r,o)=>(r.begegnungNr??0)!==(o.begegnungNr??0)?(r.begegnungNr??0)-(o.begegnungNr??0):r._playable!==o._playable?r._playable?-1:1:r._waiting!==o._waiting?r._waiting?1:-1:0)}function Lt(e,t,n){return e&&!t?n?"match":"picker":"free"}function Ae(e){const t=new URL(e);return t.searchParams.delete("spiel"),t.pathname+t.search+t.hash}function oe(e,t){return!!e&&e.status==="running"&&String(e.table)===String(t)}function Bt(e,t,n){if(!(!e||e.status!=="pending")&&!(e.player1==null||e.player2==null))return e.status="running",e.table=t,e.startedAt=n,e}function De(e,t){if(!oe(e,t))return;const n=e;return n.status="pending",n.table=null,n.startedAt=null,n}function $t(e,t,n,a){const i=!!e&&e.status==="pending"&&!e.table&&!!a&&ot(e,a);if(!oe(e,t)&&!i)return;const r=e;return r.status="completed",r.resultId=n,r}function Mt(e,t){return e?e.status==="completed"?`Das Ergebnis dieses Spiels steht schon in CueDesk.
+
+Der Tisch ist wieder frei.`:(e.table?`Dieses Spiel läuft inzwischen an Tisch ${e.table}.`:"Dieses Spiel gehört nicht mehr zu diesem Tisch.")+`
+
+Hier wurde nichts gespeichert; der Tisch ist wieder frei.`:`Dieses Spiel steht nicht mehr im Spielplan - vermutlich wurde die Aufstellung geändert.
+
+Bitte das Ergebnis `+t+" in CueDesk eintragen."}function At(e,t){if(!(!e||e.status!=="pending"))return e.status="completed",e.resultId=t,e}function Dt(e,t,n){return!t||n||!e||e.status!=="running"||!e.schedule?!1:e.schedule[t]?.status==="completed"}function zt(e,t,n,a){return e?t||n||0:a||0}function Ct(e,t,n){return e>0&&(t>=e||n>=e)}function Rt(e,t){const n=O(e.player1);return{spieler:n?e.player2:e.player1,score1:n?0:t,score2:n?t:0}}function Ot(e,t){const n={};if(!e||e.phase!=="ko")return n;const a=t.score1>=t.score2,i=a?t.player1:t.player2,r=a?t.player2:t.player1;return e.winnerTo&&(n[`tournament/active/schedule/${e.winnerTo.match}/player${e.winnerTo.slot}`]=i,n[`tournament/active/schedule/${e.winnerTo.match}/status`]="pending"),e.loserTo&&(n[`tournament/active/schedule/${e.loserTo.match}/player${e.loserTo.slot}`]=r,n[`tournament/active/schedule/${e.loserTo.match}/status`]="pending"),n}function Nt(e,t,n,a,i){return`🏁 ${n>a?e:t} gewinnt ${n}:${a}`}function qt(e,t,n=6e4){let a=Date.now();const i=()=>{a=Date.now()};["pointerdown","keydown","touchstart"].forEach(r=>document.addEventListener(r,i,{passive:!0})),setInterval(()=>{Date.now()-a>=t&&(a=Date.now(),e())},n)}function _t(e,t,n=6e4){qt(()=>{window.location.href=e},t,n)}function Pt(){if(!("wakeLock"in navigator)){console.info('[wake-lock] Screen Wake Lock nicht unterstuetzt – ggf. Auto-Sperre am Geraet manuell auf "Nie" stellen.');return}let e=null;const t=async()=>{if(!(e||document.visibilityState!=="visible"))try{e=await navigator.wakeLock.request("screen"),e.addEventListener("release",()=>{e=null})}catch{e=null}};t(),document.addEventListener("visibilitychange",()=>{document.visibilityState==="visible"&&t()}),["pointerdown","keydown","touchstart"].forEach(n=>document.addEventListener(n,t,{passive:!0})),setInterval(t,3e4)}function Ft(e="fsBtn"){const t=document.getElementById(e);if(!t)return;const n=document.documentElement,a=!!(n.requestFullscreen||n.webkitRequestFullscreen),i=window.navigator.standalone===!0||window.matchMedia("(display-mode: standalone)").matches||window.matchMedia("(display-mode: fullscreen)").matches;if(!a||i){t.style.display="none";return}const r=()=>!!(document.fullscreenElement||document.webkitFullscreenElement),o=()=>{t.textContent=r()?"⤡ Beenden":"⤢ Vollbild"};t.addEventListener("click",()=>{try{const s=r()?(document.exitFullscreen||document.webkitExitFullscreen).call(document):(n.requestFullscreen||n.webkitRequestFullscreen).call(n);s&&typeof s.catch=="function"&&s.catch(()=>{})}catch{}}),["fullscreenchange","webkitfullscreenchange"].forEach(s=>document.addEventListener(s,o)),o()}async function Ht(e,t,n){if(!e||e.disabled)return;const a=e.textContent,i=n?n.textContent:null;e.disabled=!0,e.textContent="Speichert …",n&&(n.textContent="Ergebnis wird an CueDesk übertragen.");try{await t()}finally{e.disabled=!1,e.textContent=a,n&&(n.textContent=i)}}const se=()=>document.getElementById("start-hinweis");let X=se()?setTimeout(()=>N(),2e4):null;function Ut(e){const t=se()?.querySelector(".start-hinweis-text");t&&(t.textContent=e)}function N(){X&&(clearTimeout(X),X=null),se()?.remove()}Pt();Ft();ut().catch(e=>console.error("Anmeldung fehlgeschlagen:",e));const{tisch:f}=await ct(),I=v(w,"tables/"+f);let l={gameType:"pool",player1:"Spieler 1",player2:"Spieler 2",score1:0,score2:0,nextBreak:1},u=null,g=null,x=!1,ce=!1,$=!1,U=!1,me=0;const ue=(()=>{let e=localStorage.getItem("boardId");return e||(e=crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2),localStorage.setItem("boardId",e)),e})(),jt=e=>!!(e&&e.owner&&e.owner!==ue);function Z(){return!!(u&&u.status==="running")}function A(){return Z()&&!x&&!!(g&&g.tournamentMatchId)}function q(){return zt(A(),g&&g.raceTo,u&&u.raceTo,l.raceTo)}function _(){return Ct(q(),l.score1,l.score2)}function y(){l.owner=ue,M(I,l)}function Kt(){const e=document.getElementById("break-text");if(e.style.color=l.nextBreak===1?"red":"blue",e.textContent="Next Break: "+(l.nextBreak===1?"Rot":"Blau"),(l.breakMode||"alternating")==="winner"){const t=document.createElement("span");t.textContent=" · Winner-Break",t.style.cssText="color:#8a5a12;font-size:0.7em;",e.appendChild(t)}}function ze(){const n=Math.min(innerWidth,innerHeight)/100;["p1","p2"].forEach(a=>{const i=document.getElementById(a);if(!i)return;i.style.fontSize="10vmin";const r=i.parentElement.clientWidth-2*n,o=document.createRange();o.selectNodeContents(i);const s=o.getBoundingClientRect().width;s>r&&(i.style.fontSize=Math.max(5,10*r/s)+"vmin")})}function B(){document.getElementById("p1").textContent=l.player1,document.getElementById("p2").textContent=l.player2,document.getElementById("s1").textContent=l.score1,document.getElementById("s2").textContent=l.score2,Kt(),document.getElementById("raceToVal").textContent=l.raceTo>0?l.raceTo:"—",ze()}window.addEventListener("resize",ze);function Wt(){l.nextBreak=l.nextBreak===1?2:1}const he={alternating:{label:"Wechsel-Break",hinweis:"Der Anstoß wechselt nach jedem Satz."},winner:{label:"Winner-Break",hinweis:"Wer den Satz gewinnt, stößt auch den nächsten an."}};function Gt(e,t){return new Promise(n=>{const a=document.createElement("div");a.className="app-dlg-overlay",a.innerHTML='<div class="app-dlg-box" role="dialog" aria-modal="true"><div class="app-dlg-title">🎱 8/9/10-Ball Scoreboard</div><div class="app-dlg-msg">Race to (Sätze; leer = kein Ziel):</div><input type="text" class="app-dlg-input" inputmode="numeric" maxlength="3"><div class="set-dlg-label">Anstoß:</div><button type="button" class="set-dlg-break"></button><div class="set-dlg-hint"></div><div class="app-dlg-actions"><button type="button" class="app-dlg-cancel">Abbrechen</button><button type="button" class="app-dlg-ok">OK</button></div></div>',document.body.appendChild(a);const i=a.querySelector(".app-dlg-input");i.value=e>0?String(e):"",i.addEventListener("input",()=>{i.value=i.value.replace(/\D/g,"").slice(0,3)});let r=t==="winner"?"winner":"alternating";const o=a.querySelector(".set-dlg-break"),s=a.querySelector(".set-dlg-hint"),c=()=>{o.textContent=he[r].label,s.textContent=he[r].hinweis,o.classList.toggle("on",r==="winner")};o.addEventListener("click",()=>{r=r==="winner"?"alternating":"winner",c()}),c();const p=m=>{a.remove(),document.removeEventListener("keydown",d),n(m)};function d(m){m.key==="Escape"&&p(null)}a.querySelector(".app-dlg-ok").addEventListener("click",()=>p({raceTo:i.value,breakMode:r})),a.querySelector(".app-dlg-cancel").addEventListener("click",()=>p(null)),i.addEventListener("keydown",m=>{m.key==="Enter"&&(m.preventDefault(),p({raceTo:i.value,breakMode:r}))}),a.addEventListener("click",m=>{m.target===a&&p(null)}),document.addEventListener("keydown",d),setTimeout(()=>{i.focus(),i.select()},30)})}async function Vt(){if(A())return;const e=await Gt(l.raceTo||0,l.breakMode||"alternating");if(e===null)return;const t=parseInt(e.raceTo,10);l.raceTo=!isNaN(t)&&t>0?t:0,l.breakMode=e.breakMode,y(),B()}let re=[];function Ce(){re.push(JSON.stringify(l))}function Zt(){re.length!==0&&(l=JSON.parse(re.pop()),y())}function Re(e){if(_())return;Ce(),l.startedAt||(l.startedAt=Date.now()),e===1?l.score1++:l.score2++,(A()?"alternating":l.breakMode||"alternating")==="winner"?l.nextBreak=e:Wt(),y()}function Jt(){Ce(),[l.player1,l.player2]=[l.player2,l.player1],[l.player1Id,l.player2Id]=[l.player2Id??null,l.player1Id??null],[l.score1,l.score2]=[l.score2,l.score1],y()}async function Xt(e){if(A())return;if(S()){const n=e===1?2:1,a=await V(e===1?"Spieler Rot":"Spieler Blau","",{id:l["player"+n+"Id"],name:l["player"+n]});if(!a)return;e===1?(l.player1=a.name,l.player1Id=a.id):(l.player2=a.name,l.player2Id=a.id),y();return}let t=(await promptModal("Neuer Name:")||"").trim();t&&(e===1?l.player1=t:l.player2=t,y())}async function Yt(){if(S()&&(l.score1>0||l.score2>0)){const t=q()>0&&!_()?`Das Spiel ist noch nicht zu Ende.
+
+Als abgebrochen speichern? Es zählt dann nicht als Sieg oder Niederlage.`:"Möchtest du dieses Ergebnis speichern?";if(await confirmModal(t)){for(const i of[1,2])if(!l["player"+i+"Id"]){const r=i===1?2:1,o=await V("Wer war "+l["player"+i]+"?",l["player"+i],{id:l["player"+r+"Id"],name:l["player"+r]});if(!o){alert("Ohne Spielerzuordnung wird nichts gespeichert.");return}l["player"+i]=o.name,l["player"+i+"Id"]=o.id}const n=await ht(l.disziplin);if(!n)return;l.disziplin=n;const a=await yt();if(!a.ok){alert("Speichern fehlgeschlagen: "+a.fehler);return}}}if(await confirmModal("Neues Match starten (Punkte zurücksetzen)?")){if(!S()&&Ge(l.score1,l.score2,q(),_())&&gt({player1:l.player1,player2:l.player2,score1:l.score1,score2:l.score2}),l.score1=0,l.score2=0,l.nextBreak=1,l.breakMode="alternating",l.startedAt=null,await confirmModal("Spieler neu eingeben?"))if(S()){const e=await V();e&&(l.player1=e.name,l.player1Id=e.id);const t=await V("Spieler Blau","",{id:l.player1Id,name:l.player1});t&&(l.player2=t.name,l.player2Id=t.id)}else{const e=await promptModal("Name Spieler Rot:",l.player1);e!==null&&(l.player1=e.trim()||"Spieler 1");const t=await promptModal("Name Spieler Blau:",l.player2);t!==null&&(l.player2=t.trim()||"Spieler 2")}y()}}window.swap=Jt;window.changeName=Xt;window.newGame=Yt;window.setRaceTo=Vt;document.getElementById("s1").addEventListener("click",()=>Re(1));document.getElementById("s2").addEventListener("click",()=>Re(2));Ie(I,e=>Ne(e.val()));let Oe=!1,Y=!1;async function Qt(e){if(Y)return;Y=!0;const t=await confirmModal(e,{ok:"Wechseln",abbrechen:"Zurück zum 14.1-Board",vorsicht:!0});if(Y=!1,!t){window.location.href="index141.html?table="+f;return}Oe=!0,Ne(g)}function Ne(e){if(g=e,U){F();return}if(e){if(vt(e)){Q(`An Tisch ${f} läuft die 14.1-Turnierpartie ${e.player1||""} – ${e.player2||""}. Sie wird am 14.1-Board weitergespielt.`,!1,!0);return}const t=e.gameType!=="pool",n=jt(e);if(t||n){if($){me++;const i=me<2,r=t?`Tisch ${f} wurde an einem anderen Gerät auf ${gn(e.gameType)} umgestellt.`:`Tisch ${f} wird gerade an einem anderen Gerät gesteuert.`;Q(i?`${r} Damit sich die Geräte nicht gegenseitig überschreiben, ist dieses Board pausiert.`:`Tisch ${f} wird an mehreren Geräten gesteuert. Bitte nur an EINEM Tablet weiterspielen und den Tisch dort über die Startseite neu öffnen.`,i);return}if(n){Q(`Tisch ${f} wird bereits an einem anderen Gerät gesteuert. Hier nur übernehmen, wenn dieses Tablet den Tisch wirklich bedienen soll.`,!0);return}const a=Oe?null:bt(e,"pool",f);if(a){B(),Qt(a);return}l.player1=e.player1||"Spieler 1",l.player2=e.player2||"Spieler 2",l.gameType="pool",$=!0,y()}else $=!0,l=e,$e(e)&&(x=!0);B()}else ce&&(Z()&&!x||(l={gameType:"pool",player1:"Spieler 1",player2:"Spieler 2",score1:0,score2:0,nextBreak:1},$=!0,y())),B();F()}const en=document.getElementById("picker"),E=document.getElementById("picker-list"),z=document.getElementById("picker-filter"),tn=document.getElementById("confirm-panel"),nn=document.getElementById("confirm-text");document.getElementById("picker-table").textContent=f;function rn(){const e=z.value,t=Tt(u);z.innerHTML='<option value="">— alle offenen Spiele —</option>'+t.map(n=>`<option value="${b(n)}">${b(n)}</option>`).join(""),t.includes(e)&&(z.value=e)}let C=new URLSearchParams(window.location.search).get("spiel");function an(){if(!C||!u||!u.schedule)return;const e=C;C=null,window.history.replaceState(null,"",Ae(location.href));const t=u.schedule[e];t&&t.status==="pending"&&t.player1&&t.player2?(Ut(`${t.player1} – ${t.player2} · Tisch ${f}`),de(e).finally(N)):N()}function qe(){if(rn(),!u||!u.schedule){E.innerHTML='<p style="text-align:center;">Kein Spielplan vorhanden.</p>';return}if(u.paused){E.innerHTML='<p style="text-align:center; font-size:4vh; color:#b8860b; font-weight:bold;">⏸️ Turnier pausiert</p><p style="text-align:center; color:#888;">Es kann gerade kein Spiel ausgewählt werden. Bitte auf die Fortsetzung durch die Turnierleitung warten.</p>';return}const e=z.value,t=It(u,e),n=r=>String(r).includes("FREILOS");if(t.length===0){E.innerHTML=Me(u).length>0?'<p style="text-align:center; color:#888;">Alle 8-, 9- und 10-Ball-Spiele sind vergeben.</p>':'<p style="text-align:center; color:#888;">Keine offenen Spiele.</p>',be(),ye();return}const a=u&&u.raceTo||0;E.innerHTML=t.map((r,o)=>{const s=xt(t,o);return(s?`<span class="pick-begegnung">${b(s)}</span>`:"")+i(r)}).join("");function i(r){if(r._waiting)return`<button class="pick-item busy" disabled><span>🏆 ${r.title||"KO-Spiel"}</span> <span class="busy-note">— wartet auf Vorrunde</span></button>`;if(r._freilos){const m=n(r.player1)?r.player2:r.player1;return`<button class="pick-item pick-freilos" data-id="${r.id}" data-freilos="1"><span class="pick-p1">${b(m)}</span><span class="pick-vs">—</span><span class="pick-p2">Freilos</span> <span class="busy-note" style="color:#888;">(kampflos ${r.raceTo||a}:0)</span></button>`}const o=r._playable?"":' <span class="busy-note">(Spieler aktiv)</span>',s=r.raceTo&&r.raceTo!==a?` <span class="busy-note" style="color:#888;">(Race to ${r.raceTo})</span>`:"",c=r.discipline&&r.discipline!==(u&&u.discipline)?` <span class="busy-note" style="color:#1f3b73; font-weight:bold;">${r.discipline}</span>`:"";let p=r.player1,d=r.player2;return e&&r.player2===e&&(p=r.player2,d=r.player1),`<button class="pick-item${r._playable?"":" busy"}" data-id="${r.id}" ${r._playable?"":"disabled"}><span class="pick-p1">${b(p)}</span><span class="pick-vs">vs</span><span class="pick-p2">${b(d)}</span>${c}${s}${o}</button>`}E.querySelectorAll(".pick-item:not(.busy)").forEach(r=>{r.dataset.freilos?r.addEventListener("click",()=>on(r.getAttribute("data-id"))):r.addEventListener("click",()=>de(r.getAttribute("data-id")))}),be(),ye()}function b(e){return String(e??"").replace(/[&<>"]/g,t=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[t])}function ye(){const e=wt(u,"pool",f,g);if(e.length===0)return;const t=document.createElement("div");t.innerHTML='<span class="pick-notiz">Läuft an diesem Tisch, der Spielstand fehlt:</span>'+e.map(n=>'<button class="pick-item pick-haengt" type="button" data-id="'+n.id+'"><span class="pick-p1">'+b(n.player1)+'</span><span class="pick-vs">vs</span><span class="pick-p2">'+b(n.player2)+'</span> <span class="busy-note" style="color:#b8860b;">neu beginnen</span></button>').join(""),t.querySelectorAll(".pick-item").forEach(n=>{n.addEventListener("click",()=>{ln(n.getAttribute("data-id"))})}),E.prepend(t)}async function ln(e){const t=u&&u.schedule?u.schedule[e]:null;if(!t||!await confirmModal(`${t.player1} – ${t.player2} neu beginnen?
+
+Der bisherige Spielstand ist nicht mehr vorhanden, die Partie startet bei 0:0.`))return;let n;try{n=await H(v(w,`tournament/active/schedule/${e}`),a=>De(a,f))}catch(a){alert("Fehler: "+a.message);return}if(!n.committed){alert("Diese Partie gehört nicht mehr zu diesem Tisch.");return}await de(e)}function be(){const e=Me(u);if(e.length===0)return;const t=kt(e.length),n=document.createElement("div");n.innerHTML='<span class="pick-notiz">'+t+"</span>"+e.map(a=>'<button class="pick-item" type="button" data-id="'+a.id+'"><span class="pick-p1">'+b(a.player1)+'</span><span class="pick-vs">vs</span><span class="pick-p2">'+b(a.player2)+'</span> <span class="busy-note" style="color:#1f3b73; font-weight:bold;">14.1</span></button>').join("")+'<button class="pick-wechsel" type="button">🎯 Zum 14.1-Board</button>',n.querySelectorAll(".pick-item").forEach(a=>{a.addEventListener("click",()=>{window.location.href="index141.html?table="+f+"&spiel="+a.getAttribute("data-id")})}),n.querySelector(".pick-wechsel").addEventListener("click",()=>{window.location.href="index141.html?table="+f}),E.appendChild(n)}async function de(e){if(u&&u.paused){alert("Turnier ist pausiert – aktuell kann kein Spiel gestartet werden.");return}const t=v(w,`tournament/active/schedule/${e}`);let n;try{n=await H(t,i=>Bt(i,f,Date.now()))}catch(i){alert("Fehler beim Starten: "+i.message);return}if(!n.committed){alert("Dieses Spiel läuft bereits an einem anderen Tisch.");return}const a=n.snapshot.val();P=!1,await M(I,{gameType:"pool",player1:a.player1,player2:a.player2,score1:a.vorgabe1||0,score2:a.vorgabe2||0,nextBreak:1,tournamentMatchId:e,group:a.group,raceTo:a.raceTo||u.raceTo,discipline:a.discipline||null,owner:ue})}async function on(e){const t=u&&u.schedule?u.schedule[e]:null;if(!t||t.status!=="pending")return;const n=t.raceTo||u.raceTo||0,a=Rt(t,n);if(!await confirmModal(`${a.spieler} gewinnt kampflos ${n}:0 (Freilos)?`))return;const i=Le().key,r=new Date;let o;try{o=await H(v(w,`tournament/active/schedule/${e}`),c=>At(c,i))}catch(c){alert("Fehler: "+c.message);return}if(!o.committed){alert("Dieses Freilos wurde bereits gewertet.");return}const s={};s["results/"+i]={table:f,gameType:"pool",player1:t.player1,player2:t.player2,score1:a.score1,score2:a.score2,date:r.toLocaleDateString("de-DE"),timestamp:r.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}),serverTimestamp:Ee(),tournamentId:u.id,matchId:e,group:t.group,durationSec:0};try{await Be(v(w),s)}catch(c){alert("Fehler: "+c.message)}}let P=!1;async function sn(){try{await cn()}catch(e){alert("Bestätigen fehlgeschlagen: "+(e&&e.message||e)+`
+
+Das Ergebnis `+l.score1+":"+l.score2+" bitte in CueDesk eintragen.")}}async function cn(){if(!_()){alert("Das Ausspielziel ist noch nicht erreicht (Race to "+q()+").");return}if(!S()){alert(`Dieses Tablet ist gerade nicht mit CueDesk verbunden.
+
+Bitte neu koppeln oder das Ergebnis `+l.score1+":"+l.score2+" in CueDesk eintragen.");return}if(!g||!g.tournamentMatchId){alert(`Dieses Spiel ist am Tisch nicht mehr eingetragen.
+
+Bitte das Ergebnis in CueDesk eintragen.`);return}if(!u){alert(`Der Spielplan ist gerade nicht erreichbar.
+
+Bitte kurz warten und noch einmal bestätigen.`);return}const e=g.tournamentMatchId,t=g.group,n=u.id,a=Le().key,i=new Date,r=l.startedAt?Math.max(0,Math.round((Date.now()-l.startedAt)/1e3)):null;let o;try{o=await H(v(w,`tournament/active/schedule/${e}`),c=>$t(c,f,a,l))}catch(c){alert("Fehler beim Speichern: "+c.message);return}if(!o.committed){alert(Mt(o.snapshot.val(),l.score1+":"+l.score2));try{await M(I,null)}catch{}return}const s={};s["results/"+a]={table:f,gameType:"pool",player1:l.player1,player2:l.player2,score1:l.score1,score2:l.score2,date:i.toLocaleDateString("de-DE"),timestamp:i.toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}),serverTimestamp:Ee(),tournamentId:n,matchId:e,group:t,durationSec:r},s["tables/"+f]=null,Object.assign(s,Ot(u&&u.schedule&&u.schedule[e],l)),P=!0;try{await Be(v(w),s)}catch(c){P=!1,alert("Fehler beim Speichern: "+c.message)}}async function un(){if(!A()||!await confirmModal("Spiel abbrechen und zurück in den Spielplan legen?"))return;const e=g.tournamentMatchId;let t;try{t=await H(v(w,`tournament/active/schedule/${e}`),n=>De(n,f))}catch(n){alert("Fehler: "+n.message);return}t.committed||alert(`Dieses Spiel gehört nicht mehr zu diesem Tisch.
+
+Der Spielplan bleibt unverändert; nur der Tisch wurde freigegeben.`);try{await M(I,null)}catch(n){alert("Fehler: "+n.message)}}function dn(){x=!0,$e(g)?l=Object.assign({},g,{frei:!0}):l={gameType:"pool",player1:"Spieler 1",player2:"Spieler 2",score1:0,score2:0,nextBreak:1,frei:!0},y(),F()}async function pn(){x=!1;try{await M(I,null)}catch{}F()}document.getElementById("btn-confirm").addEventListener("click",e=>{Ht(e.currentTarget,sn,document.querySelector("#confirm-panel .hint"))});document.getElementById("btn-abort").addEventListener("click",un);document.getElementById("btn-free").addEventListener("click",dn);document.getElementById("btn-back").addEventListener("click",pn);z.addEventListener("change",qe);document.getElementById("home-btn").addEventListener("click",async()=>{A()&&!await confirmModal("Zurück zur Startseite? Das laufende Match bleibt am Tisch gespeichert.")||(window.location.href=le())});document.getElementById("helpBtn").addEventListener("click",()=>{document.getElementById("help-overlay").style.display="flex"});Ke();document.getElementById("helpCloseBtn").addEventListener("click",()=>{document.getElementById("help-overlay").style.display="none"});document.getElementById("log-table-no").textContent=f;async function fn(){const e=document.getElementById("log-table");e.innerHTML='<tbody><tr><td class="log-empty">Lade…</td></tr></tbody>',document.getElementById("log-overlay").style.display="flex";let t={};try{t=(await mt(v(w,"results"))).val()||{}}catch{e.innerHTML='<tbody><tr><td class="log-empty">Fehler beim Laden.</td></tr></tbody>';return}const n=Object.values(t).filter(i=>String(i.table)===String(f)).sort((i,r)=>(r.serverTimestamp||0)-(i.serverTimestamp||0)).slice(0,we);if(n.length===0){e.innerHTML='<tbody><tr><td class="log-empty">Noch keine Spiele an diesem Tisch.</td></tr></tbody>';return}const a=i=>String(i??"").replace(/[&<>"]/g,r=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[r]);e.innerHTML="<thead><tr><th>Datum</th><th>Uhrzeit</th><th>Spielart</th><th>Begegnung</th><th>Ergebnis</th></tr></thead><tbody>"+n.map(i=>{const r=i.gameType==="pool",o=i.score1!==void 0?i.score1:i.s1,s=i.score2!==void 0?i.score2:i.s2;return`<tr><td>${a(i.date||"")}</td><td>${a(i.timestamp||"")}</td><td><span class="badge ${r?"badge-pool":"badge-141"}">${r?"Pool":"14.1"}</span></td><td><span class="p1c">${a(i.player1)}</span> vs. <span class="p2c">${a(i.player2)}</span></td><td><b>${o} : ${s}</b></td></tr>`}).join("")+"</tbody>"}document.getElementById("logBtn").addEventListener("click",fn);document.getElementById("logCloseBtn").addEventListener("click",()=>{document.getElementById("log-overlay").style.display="none"});document.getElementById("undoBtn").addEventListener("click",Zt);function gn(e){return e==="pool"?"8/9/10-Ball":e==="14.1"?"14.1":e||"eine andere Spielart"}function Q(e,t=!0,n=!1){U=!0,N(),document.getElementById("yield-titel").textContent=n?"🎯 14.1-Turnierpartie an diesem Tisch":"🔁 Tisch wird woanders gesteuert",document.getElementById("yield-text").textContent=e;const a=document.getElementById("yield-reclaim");a&&(a.style.display=t?"inline-block":"none"),document.getElementById("yield-wechsel").style.display=n?"inline-block":"none",document.getElementById("yield-overlay").style.display="flex"}document.getElementById("yield-wechsel").addEventListener("click",()=>{window.location.href="index141.html?table="+f});async function mn(){if(!await confirmModal(`Tisch ${f} hier übernehmen? Das andere Gerät verliert die Kontrolle.`))return;document.getElementById("yield-overlay").style.display="none",U=!1,$=!0;const e=g||{};l=e.gameType==="pool"?{...e}:{gameType:"pool",player1:e.player1||"Spieler 1",player2:e.player2||"Spieler 2",score1:0,score2:0,nextBreak:1},y()}document.getElementById("yield-home").addEventListener("click",()=>{window.location.href=le()});document.getElementById("yield-reclaim").addEventListener("click",mn);function L(e,t){document.getElementById(e).style.display=t?"inline-block":"none"}function F(){const e=Z(),t=!!(g&&g.tournamentMatchId);if(t&&Dt(u,g.tournamentMatchId,U)){P||(P=!0,alert(`Das Ergebnis dieses Spiels steht schon in CueDesk.
+
+Der Tisch ist wieder frei.`)),M(I,null).catch(()=>{});return}const n=Lt(e,x,t);C&&ce&&n!=="picker"&&(C=null,window.history.replaceState(null,"",Ae(location.href)),N()),en.style.display=n==="picker"?"flex":"none",n==="picker"&&(an(),qe());const a=n!=="picker"&&_();tn.style.display=a?"block":"none",a&&(nn.textContent=Nt(l.player1,l.player2,l.score1,l.score2)),L("btn-confirm",a&&n==="match"),L("btn-newmatch",a&&n==="free"),document.getElementById("pool-target").style.display=n==="free"?"block":"none",L("btn-swap",n!=="picker"),L("btn-newgame",n==="free"),L("btn-abort",n==="match"),L("btn-back",n==="free"&&e);const i=document.getElementById("hdr-title");if(n==="match"){const r=g&&g.discipline?` · ${g.discipline}`:"";i.textContent=`TURNIER · Tisch ${f}${r} · Race to ${q()}`}else n==="free"&&e?i.textContent=`FREI-MODUS · Tisch ${f}`:i.textContent="8/9/10-Ball SCOREBOARD"}Ie(v(w,"tournament/active"),e=>{u=e.val(),ce=!0,g==null&&!Z()&&!x&&!U&&(l={gameType:"pool",player1:"Spieler 1",player2:"Spieler 2",score1:0,score2:0,nextBreak:1},$=!0,y()),F()});function _e(){document.getElementById("clock").textContent=new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"})}setInterval(_e,1e3);_e();_t(le(),14400*1e3);function hn(e){return new Promise(t=>{const n=document.createElement("div");n.className="app-dlg-overlay",n.innerHTML=`
+      <div class="app-dlg-box" role="dialog" aria-modal="true">
+        <div class="app-dlg-title">Welche Disziplin wurde gespielt?</div>
+        <div class="dz-knoepfe" style="display:flex;gap:10px;margin-top:8px"></div>
+        <div class="app-dlg-actions"><button type="button" class="app-dlg-cancel">Abbrechen</button></div>
+      </div>`;const a=n.querySelector(".dz-knoepfe"),i=r=>{n.remove(),t(r)};[["8-ball","8-Ball"],["9-ball","9-Ball"],["10-ball","10-Ball"]].forEach(([r,o])=>{const s=document.createElement("button");s.type="button",s.textContent=o,s.style.cssText=`flex:1;padding:18px 8px;font-size:18px;${r===e?"outline:3px solid #f1c40f;":""}`,s.addEventListener("click",()=>i(r)),a.appendChild(s)}),n.querySelector(".app-dlg-cancel").addEventListener("click",()=>i(null)),n.addEventListener("click",r=>{r.target===n&&i(null)}),document.body.appendChild(n)})}const yn=Object.freeze(Object.defineProperty({__proto__:null,disziplinDialog:hn},Symbol.toStringTag,{value:"Module"}));</script>
+</head>
+
+<body>
+<script>
+  // Mit einem Spiel aus dem 14.1-Board gekommen (?spiel=): sofort "Spiel wird
+  // gestartet" zeigen, noch bevor das Board laedt. Entfernt wird der Hinweis in
+  // js/start-hinweis.js, sobald das Spiel am Tisch steht oder der Start scheitert.
+  if (new URLSearchParams(location.search).get('spiel')) {
+    var startHinweis = document.createElement('div');
+    startHinweis.id = 'start-hinweis';
+    startHinweis.innerHTML = '<div class="start-hinweis-titel">Spiel wird gestartet …</div>' +
+      '<div class="start-hinweis-text">Verbinde mit CueDesk …</div>';
+    document.body.appendChild(startHinweis);
+  }
+</script>
+
+<div id="header">
+  <div class="hdr-left">
+    <button id="home-btn" type="button" title="Zur Startseite">🏠</button>
+    <button id="helpBtn" class="hdr-btn" type="button">❓ Hilfe</button>
+    <button id="fsBtn" class="hdr-btn" type="button" title="Vollbild">⤢ Vollbild</button>
+  </div>
+  <div id="hdr-title">8/9/10-Ball SCOREBOARD</div>
+  <div class="hdr-right">
+    <button id="btn-newgame" class="hdr-btn" type="button" onclick="newGame()">🔄 Neues Match</button>
+    <div id="clock"></div>
+  </div>
+</div>
+
+<div id="break-info">
+  <span id="break-text">Next Break: Rot</span>
+</div>
+
+<div id="pool-target">
+  Race to: <span id="raceToVal">—</span>
+  <button id="raceToBtn" type="button" title="Einstellungen: Race to und Anstoß" onclick="setRaceTo()">⚙️</button>
+</div>
+
+<div id="players">
+  <div class="player-box">
+    <div id="p1" class="player-left">Spieler 1</div>
+    <button class="edit-btn" onclick="changeName(1)">✏️</button>
+  </div>
+
+  <div class="player-box">
+    <div id="p2" class="player-right">Spieler 2</div>
+    <button class="edit-btn" onclick="changeName(2)">✏️</button>
+  </div>
+</div>
+
+<div id="scores">
+  <div id="s1" class="score">0</div>
+  <div id="colon">:</div>
+  <div id="s2" class="score">0</div>
+</div>
+
+<div id="confirm-panel">
+  <div id="confirm-text"></div>
+  <button id="btn-confirm">✅ Ergebnis bestätigen</button>
+  <button id="btn-newmatch" onclick="newGame()">🔄 Neues Match</button>
+  <span class="hint">Falsch gezählt? Mit ↩️ Undo korrigieren.</span>
+</div>
+
+<div id="bottom-bar">
+  <div class="bb-left">
+    <button id="undoBtn" type="button">↩️ Undo</button>
+    <button id="btn-abort" style="display:none;">✖ Spiel abbrechen</button>
+    <button id="btn-back" style="display:none;">↩ Zurück zum Turnier</button>
+  </div>
+  <div class="bb-center">
+    <button id="btn-swap" onclick="swap()">↔ Seitenwechsel</button>
+  </div>
+  <div class="bb-right">
+    <button id="logBtn" type="button">📋 Protokoll</button>
+  </div>
+</div>
+
+<!-- Turnier-Picker (Spielauswahl) -->
+<div id="picker">
+  <div id="picker-box">
+    <h2>🎱 Spiel auswählen — Tisch <span id="picker-table"></span></h2>
+    <select id="picker-filter"><option value="">— alle offenen Spiele —</option></select>
+    <div id="picker-list"></div>
+    <button id="btn-free">🎮 Frei spielen (ohne Turnier)</button>
+  </div>
+</div>
+
+<!-- Nachgeben-Overlay: anderes Geraet hat den Tisch uebernommen -->
+<div id="yield-overlay">
+  <h2 id="yield-titel">🔁 Tisch wird woanders gesteuert</h2>
+  <p id="yield-text"></p>
+  <div class="row">
+    <button id="yield-wechsel" type="button">🎯 Zum 14.1-Board</button>
+    <button id="yield-home" type="button">🏠 Zur Startseite</button>
+    <button id="yield-reclaim" type="button">Hier übernehmen</button>
+  </div>
+</div>
+
+<!-- Hilfe-Overlay (Inhalt folgt spaeter) -->
+<div id="help-overlay">
+  <div id="help-card">
+    <div id="help-head">
+      <div id="help-title">❓ Regeln – 8/9/10-Ball (Kurzfassung)</div>
+      <div id="help-head-actions">
+        <button id="trainingKnopf" type="button" hidden>Training einblenden</button>
+        <button id="helpCloseBtn" type="button">✕ Schließen</button>
+      </div>
+    </div>
+    <div id="help-body">
+      <h3>So bedienst du das Board</h3>
+      <ul>
+        <li><b>Punkte zählen</b> – Tippe auf die <b>große Zahl</b> des Spielers, der den Satz gewonnen hat. Das zählt einen Satz und stellt zugleich den nächsten Anstoß um.</li>
+        <li><b>Anstoß &amp; Seiten</b> – Der erste Anstoß liegt beim <b>roten (linken)</b> Spieler. Mit <b>↔ Seitenwechsel</b> legst du fest, wer links steht – und damit anstößt. Der Seitenwechsel tauscht Namen <b>und</b> Punktestand mit; die Anzeige <i>Next Break</i> bleibt an der Seite, es wechselt also die Person, die anstößt.</li>
+        <li><b>Einstellungen</b> – Mit <b>⚙️</b> neben <i>Race to</i> öffnest du die Einstellungen für <b>Race to</b> und <b>Anstoß</b>. Beides wird erst mit <b>OK</b> übernommen.</li>
+        <li><b>Race to</b> – Wie viele Sätze zum Sieg nötig sind; leer lassen heißt kein Ziel (Anzeige „—“). Ist das Ziel erreicht, sperrt das Board weiteres Zählen und zeigt den Sieger.</li>
+        <li><b>Wechsel-Break / Winner-Break</b> – Der Knopf <i>Anstoß</i> in den Einstellungen schaltet um: bei <b>Wechsel-Break</b> (Standard) wechselt der Anstoß nach jedem Satz, bei <b>Winner-Break</b> stößt an, wer den Satz gewonnen hat. Im Winner-Break steht hinter <i>Next Break</i> zusätzlich „· Winner-Break“. <b>🔄 Neues Match</b> setzt wieder auf Wechsel-Break zurück.</li>
+        <li><b>Korrigieren</b> – <b>↩️ Undo</b> nimmt den letzten Schritt zurück – Punkt oder Seitenwechsel –, auch noch nach Erreichen des Ziels. Undo wirkt nur auf diesem Tablet.</li>
+        <li><b>Namen</b> – Mit <b>✏️</b> neben dem Namen änderst du ihn.</li>
+        <li><b>Im Turnierbetrieb</b> gilt immer Wechsel-Break, das <i>Race to</i> kommt aus dem Turnier und die Namen stehen fest – der Break-Knopf und <b>⚙️</b> wirken dann nicht. Ist das Ziel erreicht, erscheint <b>✅ Ergebnis bestätigen</b>.</li>
+        <li><b>📋 Protokoll</b> zeigt die <b>letzten 10 beendeten Spiele an diesem Tisch</b> (Datum, Uhrzeit, Spielart, Begegnung, Ergebnis) – nicht den Verlauf des laufenden Spiels. Ohne CueDesk merkt sich das Tablet die Spiele selbst: Ein Spiel kommt beim <b>Neuen Match</b> hinein, wenn das Race erreicht ist (oder ohne Race-to gespielt wurde). Die Liste gibt es nur auf diesem Gerät.</li>
+        <li data-nur-offline hidden><b>Training</b> – Mit <b>Training einblenden</b> oben in dieser Hilfe erscheint auf der Startseite der Knopf <b>Training</b> mit fünf Trainingsspielen, mit <b>Training ausblenden</b> verschwindet er wieder. Das gilt für dieses Tablet.</li>
+      </ul>
+
+      <h3 style="border-top:1px solid #eee;padding-top:14px;margin-top:16px;">Allgemeine Regeln (für 8-, 9- und 10-Ball)</h3>
+      <ul>
+        <li><b>Anstoß:</b> Der Spielball liegt frei im <b>Kopffeld</b>. Beim Break muss eine Kugel fallen oder mindestens 4 Objektkugeln eine Bande berühren.</li>
+        <li><b>Korrekter Stoß:</b> Nach dem Kontakt muss mindestens eine Kugel eine Bande berühren oder versenkt werden.</li>
+        <li>⚠ <b>Strafe bei Foul:</b> Der Gegner erhält Ball in Hand auf dem gesamten Tisch (Ausnahme: 8-Ball-Anstoß, siehe unten).</li>
+        <li>⚠ <b>Standardfouls:</b> Weiße fällt in eine Tasche oder springt vom Tisch · keine Kugel getroffen · keine Bande nach dem Ballkontakt · Kugel mit Körper, Kleidung oder Queue berührt.</li>
+      </ul>
+
+      <div style="font-size:12px;color:#666;margin:12px 0 4px;font-weight:bold;">Orientierung am Tisch</div>
+      <svg viewBox="0 0 360 196" width="100%" role="img" aria-label="Tisch mit Kopffeld, Kopflinie, Kopfpunkt, Mittelpunkt, Fußpunkt und Aufbaudreieck">
+        <rect x="4" y="4" width="352" height="188" rx="12" fill="#5a3618"/>
+        <rect x="18" y="18" width="324" height="160" rx="6" fill="#1f7a4d"/>
+        <circle cx="18" cy="18" r="7" fill="#141414"/><circle cx="180" cy="18" r="7" fill="#141414"/><circle cx="342" cy="18" r="7" fill="#141414"/>
+        <circle cx="18" cy="178" r="7" fill="#141414"/><circle cx="180" cy="178" r="7" fill="#141414"/><circle cx="342" cy="178" r="7" fill="#141414"/>
+        <line x1="99" y1="18" x2="99" y2="178" stroke="#eafff5" stroke-width="1" stroke-dasharray="4 3" opacity="0.7"/>
+        <polygon points="261,98 320,68 320,128" fill="rgba(255,255,255,.08)" stroke="#eafff5" stroke-width="1" stroke-dasharray="3 3" opacity="0.85"/>
+        <circle cx="261" cy="98" r="2.8" fill="#ffd27f"/>
+        <circle cx="99" cy="98" r="2.8" fill="#eafff5"/>
+        <circle cx="180" cy="98" r="2.8" fill="#eafff5"/>
+        <g font-family="Arial" font-size="10" fill="#eafff5" text-anchor="middle">
+          <text x="261" y="86">Fußpunkt</text>
+          <text x="99" y="86">Kopfpunkt</text>
+          <text x="180" y="86">Mittelpunkt</text>
+          <text x="99" y="33">Kopflinie</text>
+          <text x="56" y="160">Kopffeld</text>
+          <text x="291" y="150">Dreieck</text>
+        </g>
+      </svg>
+
+      <h3 style="border-top:1px solid #eee;padding-top:14px;margin-top:16px;"><svg class="ball-ico" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="#111"/><circle cx="10" cy="10" r="5.2" fill="#fdfdf2"/><text x="10" y="12.5" font-size="6.5" text-anchor="middle" fill="#111" font-weight="bold" font-family="Arial">8</text></svg> 8-Ball (Ansagespiel)</h3>
+      <ul>
+        <li><b>Ziel:</b> Ein Spieler spielt die „Vollen", der andere die „Halben". Wer zuerst alle eigenen Kugeln und danach die schwarze <b>8</b> korrekt versenkt, gewinnt.</li>
+        <li><b>Aufbau:</b> Vorderste Kugel auf dem Fußpunkt, die 8 in der Mitte; in den hinteren Ecken je eine Volle und eine Halbe.</li>
+        <li><b>Spielablauf:</b> Vor dem Stoß ansagen, welche Kugel in welche Tasche (außer beim Anstoß). Die Weiße trifft zuerst eine Kugel der eigenen Gruppe (Ausnahme: offener Tisch).</li>
+        <li><b>Offener Tisch:</b> Nach dem Anstoß ist der Tisch offen; die Gruppenwahl entscheidet der erste angesagte, korrekte Treffer.</li>
+        <li><b>Fehlstoß:</b> Fällt eine Kugel anders oder unangesagt, wechselt die Aufnahme – die Kugel bleibt im Loch.</li>
+        <li>⚠ <b>Spezielle Fouls:</b> Weiße trifft zuerst eine gegnerische Kugel oder die 8.</li>
+        <li><b>Anstoß-Foul (Ausnahme):</b> Ball in Hand nur im <b>Kopffeld</b>, und es dürfen nur Kugeln außerhalb des Kopffelds angespielt werden.</li>
+        <li><b>Partieverlust:</b> Die 8 fällt, obwohl noch eigene Kugeln liegen · die 8 fällt in eine nicht angesagte Tasche · die 8 wird beim Foul mitversenkt · die 8 springt vom Tisch. (Fällt die 8 beim Anstoß, wird sie wieder aufgebaut oder neu angestoßen.)</li>
+      </ul>
+
+      <h3><svg class="ball-ico" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><clipPath id="b9c"><circle cx="10" cy="10" r="9"/></clipPath><g clip-path="url(#b9c)"><rect x="0" y="0" width="20" height="20" fill="#fdfdf2"/><rect x="0" y="5.5" width="20" height="9" fill="#f6c411"/></g><circle cx="10" cy="10" r="9" fill="none" stroke="#d9d9c8" stroke-width="0.7"/><circle cx="10" cy="10" r="5.2" fill="#fdfdf2"/><text x="10" y="12.5" font-size="6.5" text-anchor="middle" fill="#111" font-weight="bold" font-family="Arial">9</text></svg> 9-Ball (kein Ansagespiel)</h3>
+      <ul>
+        <li><b>Ziel:</b> Wer die <b>9</b> korrekt versenkt, gewinnt.</li>
+        <li><b>Aufbau:</b> Als Raute – die 1 vorne auf dem Fußpunkt, die 9 in der Mitte, der Rest beliebig.</li>
+        <li><b>Spielablauf:</b> Kein Ansagespiel – jeder korrekt versenkte Ball zählt. Die Weiße muss immer zuerst die Kugel mit der niedrigsten Nummer treffen.</li>
+        <li><b>Anstoß:</b> Die 1 muss zuerst getroffen werden.</li>
+        <li><b>Push Out:</b> Direkt nach korrektem Anstoß ansagbar – keine Banden-/Kugelberührung nötig. Der Gegner spielt weiter oder gibt die Aufnahme zurück.</li>
+        <li>⚠ <b>Spezielle Fouls:</b> Weiße trifft nicht zuerst die niedrigste Kugel. Versenkte Objektkugeln bleiben in den Taschen (Ausnahme: die 9 wird wieder aufgesetzt).</li>
+        <li><b>Partieende:</b> Gewonnen, wenn die 9 bei korrektem Stoß fällt (auch per Kombination). Verloren bei drei Fouls in Folge (das dritte muss vorher angekündigt werden).</li>
+      </ul>
+
+      <h3><svg class="ball-ico" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><clipPath id="b10c"><circle cx="10" cy="10" r="9"/></clipPath><g clip-path="url(#b10c)"><rect x="0" y="0" width="20" height="20" fill="#fdfdf2"/><rect x="0" y="5.5" width="20" height="9" fill="#1958a8"/></g><circle cx="10" cy="10" r="9" fill="none" stroke="#d9d9c8" stroke-width="0.7"/><circle cx="10" cy="10" r="5.2" fill="#fdfdf2"/><text x="10" y="12.4" font-size="5.4" text-anchor="middle" fill="#111" font-weight="bold" font-family="Arial">10</text></svg> 10-Ball (Ansagespiel)</h3>
+      <ul>
+        <li><b>Ziel:</b> Wer die <b>10</b> korrekt versenkt, gewinnt.</li>
+        <li><b>Aufbau:</b> Als Dreieck – die 1 vorne auf dem Fußpunkt, die 10 in der Mitte, die 2 und 3 in den hinteren Ecken.</li>
+        <li><b>Spielablauf:</b> Reines Ansagespiel – Kugel und Tasche vor dem Stoß benennen (außer beim Anstoß). Die Weiße muss immer zuerst die niedrigste Kugel treffen.</li>
+        <li><b>Anstoß:</b> Die 1 muss zuerst getroffen werden.</li>
+        <li><b>Fehlstoß:</b> Trifft die angesagte Kugel die falsche Tasche oder fällt eine unangesagte Kugel, darf der Gegner übernehmen oder weiterspielen lassen.</li>
+        <li><b>Push Out:</b> Direkt nach korrektem Anstoß ansagbar – keine Banden-/Kugelberührung nötig.</li>
+        <li>⚠ <b>Spezielle Fouls:</b> Weiße trifft nicht zuerst die niedrigste Kugel. Versenkte Objektkugeln bleiben in den Taschen (Ausnahme: die 10 wird wieder aufgesetzt).</li>
+        <li><b>Partieende:</b> Gewonnen, wenn die 10 als letzte verbleibende Kugel korrekt angesagt und versenkt wird. Verloren bei drei Fouls in Folge.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- Protokoll-Overlay: letzte 10 Spiele an diesem Tisch -->
+<div id="log-overlay">
+  <div id="log-card">
+    <div id="log-head">
+      <div id="log-title">📋 Protokoll — Tisch <span id="log-table-no"></span></div>
+      <button id="logCloseBtn" type="button">✕ Schließen</button>
+    </div>
+    <div id="log-scroll"><table id="log-table"></table></div>
+  </div>
+</div>
+
+
+</body>
+</html>
