@@ -1,7 +1,7 @@
 // Legt die Boards auf dem Geraet ab, damit sie ohne Internet starten.
 // Nur auf scoreboards.cuedesk.de; skripte/offline-bauen.mjs setzt STAND und
 // DATEIEN ein. Mit Netz gilt immer die neueste Fassung, sonst die abgelegte.
-const STAND = 'scoreboards-4c582a804515';
+const STAND = 'scoreboards-5c2011128f78';
 const DATEIEN = ["14.1_Log.html","icon-180.png","icon-192.png","icon-512.png","index.html","index141.html","index_pool.html","index_training.html","manifest.json"];
 const WARTEN_MS = 3000;
 
